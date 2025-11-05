@@ -3,7 +3,7 @@ import { generarBoletos } from "../models/boletosModel.js";
 import { createRifaConPremiosYBoletos, cerrarRifa as cerrarRifaModel } from "../models/rifasModel.js";
 
 
-// 🟢 Crear rifa
+// Crear rifa
 export const crearRifa = async (req, res) => {
   const {
     nombre,
@@ -16,14 +16,14 @@ export const crearRifa = async (req, res) => {
     premios
   } = req.body;
 
-  // ✅ validaciones básicas
+
   if (!nombre || !cantidad_boletos || !admin_id) {
     return res
       .status(400)
       .json({ success: false, error: "Faltan campos requeridos (nombre, cantidad_boletos, admin_id)" });
   }
 
-  // ✅ opcional: validar que la suma de premios >= ganadores
+  // opcional: validar que la suma de premios >= ganadores
   if (Array.isArray(premios) && cantidad_ganadores) {
     const sumaPremios = premios.reduce((s, p) => s + (Number(p.cantidad) || 0), 0);
     if (sumaPremios < cantidad_ganadores) {

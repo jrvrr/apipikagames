@@ -26,20 +26,27 @@ app.get("/", (req, res) => {
   res.send("API funcionando correctamente ✅");
 });
 
+// Test
+pool.query("SELECT NOW()")
+  .then(res => console.log("✅ Conexión a Supabase OK:", res.rows[0]))
+  .catch(err => console.error("❌ Error conectando a Supabase:", err.message));
+
+
 // OBTENER TODAS LAS RIFAS
 app.get("/rifas", async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT id::text, premio, numero_participantes, max_participantes FROM rifas"
+      "SELECT id::text, premio, numero_participantes, max_participantes FROM public.rifas"
     );
     res.json(rows);
   } catch (error) {
-    console.error("Error en /rifas:", error);
-    res.status(500).json({ error: "Error obteniendo rifas" });
+    console.error("❌ Error en /rifas:", error.message, error.stack);
+    res.status(500).json({ error: error.message });
   }
 });
 
-// 🎟️ COMPRAR BOLETO
+
+// COMPRAR BOLETO
 app.post("/comprar", async (req, res) => {
   const { boleto_id, user_id } = req.body;
 
@@ -64,7 +71,7 @@ app.post("/comprar", async (req, res) => {
   }
 });
 
-// 👤 CREAR USUARIO (con manejo de duplicado)
+// CREAR USUARIO 
 app.post("/usuarios", async (req, res) => {
   const { nombre, correo } = req.body;
 
@@ -90,7 +97,7 @@ app.post("/usuarios", async (req, res) => {
   }
 });
 
-// 🎫 OBTENER BOLETOS DE UNA RIFA
+// OBTENER BOLETOS
 app.get("/rifas/:id/boletos", async (req, res) => {
   const { id } = req.params;
   try {
