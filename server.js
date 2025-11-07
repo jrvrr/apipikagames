@@ -33,7 +33,7 @@ pool.query("SELECT NOW()")
 
 
 // OBTENER TODAS LAS RIFAS
-app.get("/rifas", async (req, res) => {
+/*app.get("/rifas", async (req, res) => {
   try {
     const { rows } = await pool.query(
       "SELECT id::text, premio, numero_participantes, max_participantes FROM public.rifas"
@@ -43,7 +43,7 @@ app.get("/rifas", async (req, res) => {
     console.error("❌ Error en /rifas:", error.message, error.stack);
     res.status(500).json({ error: error.message });
   }
-});
+});*/
 
 
 // COMPRAR BOLETO

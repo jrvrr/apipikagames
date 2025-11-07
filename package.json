@@ -11,6 +11,7 @@
   "type": "module",
   "description": "",
   "dependencies": {
+    "@vercel/sdk": "^1.16.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^17.2.2",
