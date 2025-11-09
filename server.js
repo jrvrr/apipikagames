@@ -1,6 +1,9 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+
+dotenv.config();
+
 import pool from "./config/db.js"; 
 import adminRoutes from "./routes/adminRoutes.js";
 import rifasRoutes from "./routes/rifasRoutes.js";
@@ -9,9 +12,7 @@ import usuariosRoutes from "./routes/usuariosRoutes.js";
 import premiosRoutes from "./routes/premiosRoutes.js";
 import ganadoresRoutes from "./routes/ganadoresRoutes.js";
 
-dotenv.config();
 const app = express();
-
 app.use(cors());
 app.use(express.json());
 
