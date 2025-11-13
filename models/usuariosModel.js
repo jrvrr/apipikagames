@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
  */
 export const crearUsuario = async ({ nombre, correo, contraseña }) => {
   // Encriptar la contraseña antes de guardar
-  const hashedPassword = await bcrypt.hash(contraseña, 10);
+  const hash = await bcrypt.hash(contraseña, 10);
 
   const query = `
     INSERT INTO users (nombre, correo, password, es_admin, created_at)
@@ -14,7 +14,7 @@ export const crearUsuario = async ({ nombre, correo, contraseña }) => {
     RETURNING id, nombre, correo, es_admin;
   `;
 
-  const values = [nombre, correo, hashedPassword];
+  const values = [nombre, correo, hash];
   const { rows } = await pool.query(query, values);
   return rows[0];
 };
@@ -23,11 +23,10 @@ export const crearUsuario = async ({ nombre, correo, contraseña }) => {
  * 🔍 Buscar usuario por correo
  */
 export const buscarUsuarioPorCorreo = async (correo) => {
-  const query = "SELECT * FROM users WHERE correo = $1";
+  const query = `SELECT * FROM users WHERE correo = $1`;
   const { rows } = await pool.query(query, [correo]);
-  return rows[0]; // Devuelve el usuario o undefined
+  return rows[0];
 };
-
 /**
  * 🔍 Buscar usuario por ID
  */

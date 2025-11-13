@@ -82,7 +82,10 @@ export const loginUsuario = async (req, res) => {
         es_admin: usuario.es_admin,
       },
     });
-  } catch (error) {
+  } 
+
+  
+  catch (error) {
     console.error("❌ Error al iniciar sesión:", error);
     res.status(500).json({
       success: false,
