@@ -18,10 +18,8 @@ export const createRifaConPremiosYBoletos = async ({
   admin_id,
   premios = []
 }) => {
-  // --------------------------
-  // VALIDACIONES INICIALES
-  // --------------------------
 
+  // VALIDACIONES
   if (!nombre || !descripcion) {
     throw new Error("Nombre y descripción son obligatorios.");
   }
@@ -38,53 +36,43 @@ export const createRifaConPremiosYBoletos = async ({
     throw new Error("Debe especificar el modo de finalización.");
   }
 
-  // VALIDAR FECHA SI EL MODO ES "fecha"
-  if (modo_finalizacion === "fecha") {
-    if (!fecha_fin || fecha_fin.trim() === "") {
-      throw new Error("Debe especificar fecha_fin cuando el modo_finalizacion es 'fecha'.");
-    }
-  }
-
-  // SI EL MODO NO ES FECHA, aseguramos que fecha_fin sea null
+  // Validación de fecha
   const fechaFinValida =
-    (modo_finalizacion === "fecha" && fecha_fin && fecha_fin.trim() !== "")
+    modo_finalizacion === "fecha" && fecha_fin
       ? fecha_fin
       : null;
 
-  // --------------------------
-  // INSERT EN BD
-  // --------------------------
-
+  // INSERT A BD
   const client = await pool.connect();
+
   try {
     await client.query("BEGIN");
 
     const insertRifaQ = `
       INSERT INTO rifas (
         nombre, descripcion, fecha_inicio, fecha_fin,
-        cantidad_boletos, boletos_vendidos, cantidad_ganadores,
-        numero_participantes, max_participantes,
-        estado, modo_finalizacion, ganador_id, admin_id
+        cantidad_boletos, cantidad_ganadores,
+        boletos_vendidos, numero_participantes, max_participantes,
+        estado, modo_finalizacion, admin_id
       )
-      VALUES ($1,$2,NOW(),$3,$4,0,$5,0,0,'pendiente',$6,NULL,$7)
-      RETURNING *;
+      VALUES ($1,$2,NOW(),$3,$4,$5,0,0,0,'pendiente',$6,$7)
+      RETURNING *
     `;
 
+    // ❗ CORREGIDO — SIN DOBLE ARREGLO
     const { rows: rifaRows } = await client.query(insertRifaQ, [
-    [
-      nombre,            
-      descripcion,      
-      fechaFinValida,      
-      cantidad_boletos,   
-      cantidad_ganadores,  
-      modo_finalizacion,   
-      admin_id          
-    ]          
+      nombre,
+      descripcion,
+      fechaFinValida,
+      cantidad_boletos,
+      cantidad_ganadores,
+      modo_finalizacion,
+      admin_id
     ]);
 
     const rifa = rifaRows[0];
 
-    // Insertar premios...
+    // Insertar premios
     for (const p of premios) {
       await client.query(
         `INSERT INTO premios (rifa_id, titulo, cantidad, created_at)
@@ -93,7 +81,7 @@ export const createRifaConPremiosYBoletos = async ({
       );
     }
 
-    // Crear boletos automáticos...
+    // Crear boletos
     await client.query(
       `INSERT INTO boletos (numero, disponible, rifa_id, created_at)
        SELECT gs, true, $2, NOW()
@@ -102,10 +90,12 @@ export const createRifaConPremiosYBoletos = async ({
     );
 
     await client.query("COMMIT");
+
     return rifa;
 
   } catch (err) {
     await client.query("ROLLBACK");
+    console.error("❌ Error en createRifaConPremiosYBoletos:", err);
     throw err;
   } finally {
     client.release();
