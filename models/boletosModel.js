@@ -8,7 +8,7 @@ export const getBoletosByRifa = async (rifa_id) => {
     WHERE rifa_id = $1
     ORDER BY numero;
   `;
-  const { rows } = await pool.query(query, [rifaId]);
+  const { rows } = await pool.query(query, [rifa_id]);
   return rows;
 };
 
