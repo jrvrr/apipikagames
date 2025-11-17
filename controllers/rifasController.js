@@ -9,46 +9,44 @@ export const crearRifa = async (req, res) => {
     nombre,
     descripcion,
     cantidad_boletos,
-    cantidad_ganadores,
-    modo_finalizacion,
-    fecha_fin,
+    cantidad_ganadores = 1,
+    modo_finalizacion = "manual",
+    fecha_fin = null,
     admin_id,
-    premios
+    premios = []
   } = req.body;
 
-
-  if (!nombre || !cantidad_boletos || !admin_id) {
-    return res
-      .status(400)
-      .json({ success: false, error: "Faltan campos requeridos (nombre, cantidad_boletos, admin_id)" });
-  }
-
-  // opcional: validar que la suma de premios >= ganadores
-  if (Array.isArray(premios) && cantidad_ganadores) {
-    const sumaPremios = premios.reduce((s, p) => s + (Number(p.cantidad) || 0), 0);
-    if (sumaPremios < cantidad_ganadores) {
-      return res
-        .status(400)
-        .json({ success: false, error: "La suma de unidades de premio es menor que cantidad_ganadores" });
-    }
+  // Validación mejorada
+  if (!nombre || !cantidad_boletos || admin_id == null) {
+    return res.status(400).json({
+      success: false,
+      error: "Faltan campos requeridos: nombre, cantidad_boletos, admin_id"
+    });
   }
 
   try {
     const rifa = await createRifaConPremiosYBoletos({
       nombre,
-      descripcion,
-      cantidad_boletos,
-      cantidad_ganadores,
+      descripcion: descripcion ?? "",
+      cantidad_boletos: Number(cantidad_boletos),
+      cantidad_ganadores: Number(cantidad_ganadores),
       modo_finalizacion,
       fecha_fin,
-      admin_id,
+      admin_id: Number(admin_id),
       premios
     });
 
-    res.status(201).json({ success: true, message: "🎉 Rifa creada con premios y boletos", rifa });
+    res.status(201).json({
+      success: true,
+      message: "🎉 Rifa creada correctamente",
+      rifa
+    });
   } catch (error) {
     console.error("❌ Error al crear rifa:", error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
   }
 };
 
