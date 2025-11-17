@@ -19,6 +19,43 @@ export const createRifaConPremiosYBoletos = async ({
   admin_id,
   premios = []
 }) => {
+  // --------------------------
+  // VALIDACIONES INICIALES
+  // --------------------------
+
+  if (!nombre || !descripcion) {
+    throw new Error("Nombre y descripción son obligatorios.");
+  }
+
+  if (!cantidad_boletos || cantidad_boletos <= 0) {
+    throw new Error("La cantidad de boletos debe ser mayor a 0.");
+  }
+
+  if (!cantidad_ganadores || cantidad_ganadores <= 0) {
+    throw new Error("La cantidad de ganadores debe ser mayor a 0.");
+  }
+
+  if (!modo_finalizacion) {
+    throw new Error("Debe especificar el modo de finalización.");
+  }
+
+  // VALIDAR FECHA SI EL MODO ES "fecha"
+  if (modo_finalizacion === "fecha") {
+    if (!fecha_fin || fecha_fin.trim() === "") {
+      throw new Error("Debe especificar fecha_fin cuando el modo_finalizacion es 'fecha'.");
+    }
+  }
+
+  // SI EL MODO NO ES FECHA, aseguramos que fecha_fin sea null
+  const fechaFinValida =
+    (modo_finalizacion === "fecha" && fecha_fin && fecha_fin.trim() !== "")
+      ? fecha_fin
+      : null;
+
+  // --------------------------
+  // INSERT EN BD
+  // --------------------------
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -37,7 +74,7 @@ export const createRifaConPremiosYBoletos = async ({
     const { rows: rifaRows } = await client.query(insertRifaQ, [
       nombre,
       descripcion,
-      fecha_fin,
+      fechaFinValida,
       cantidad_boletos,
       cantidad_ganadores,
       modo_finalizacion,
@@ -46,7 +83,7 @@ export const createRifaConPremiosYBoletos = async ({
 
     const rifa = rifaRows[0];
 
-    // premios
+    // Insertar premios...
     for (const p of premios) {
       await client.query(
         `INSERT INTO premios (rifa_id, titulo, cantidad, created_at)
@@ -55,7 +92,7 @@ export const createRifaConPremiosYBoletos = async ({
       );
     }
 
-    // boletos automático
+    // Crear boletos automáticos...
     await client.query(
       `INSERT INTO boletos (numero, disponible, rifa_id, created_at)
        SELECT gs, true, $2, NOW()
