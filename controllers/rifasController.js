@@ -25,6 +25,19 @@ export const crearRifa = async (req, res) => {
   }
 
   try {
+
+    // 🔥 LOG PARA VER EXACTAMENTE LO QUE LLEGÓ DESDE ANGULAR
+    console.log("📥 Datos recibidos en /rifas:", {
+      nombre,
+      descripcion,
+      cantidad_boletos,
+      cantidad_ganadores,
+      modo_finalizacion,
+      fecha_fin,
+      admin_id,
+      premios
+    });
+
     const rifa = await createRifaConPremiosYBoletos({
       nombre,
       descripcion: descripcion ?? "",
@@ -32,17 +45,24 @@ export const crearRifa = async (req, res) => {
       cantidad_ganadores: Number(cantidad_ganadores),
       modo_finalizacion,
       fecha_fin,
-      admin_id: Number(admin_id),
+      admin_id, // ⛔ quitar Number() si es UUID
       premios
     });
+
+    // 🔥 LOG PARA VER LO QUE SE INSERTÓ
+    console.log("✅ RIFA INSERTADA:", rifa);
 
     res.status(201).json({
       success: true,
       message: "🎉 Rifa creada correctamente",
       rifa
     });
+
   } catch (error) {
-    console.error("❌ Error al crear rifa:", error);
+
+    console.error("❌ Error al crear rifa:", error.message);
+    console.error("📌 STACK:", error.stack);
+
     res.status(500).json({
       success: false,
       error: error.message

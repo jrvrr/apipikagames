@@ -1,4 +1,3 @@
-// models/rifasModel.js
 import pool from "../config/db.js";
 
 export const cerrarRifa = async (id) => {
@@ -63,22 +62,24 @@ export const createRifaConPremiosYBoletos = async ({
     const insertRifaQ = `
       INSERT INTO rifas (
         nombre, descripcion, fecha_inicio, fecha_fin,
-        cantidad_boletos, cantidad_ganadores,
-        boletos_vendidos, numero_participantes, max_participantes,
-        estado, modo_finalizacion, admin_id
+        cantidad_boletos, boletos_vendidos, cantidad_ganadores,
+        numero_participantes, max_participantes,
+        estado, modo_finalizacion, ganador_id, admin_id
       )
-      VALUES ($1,$2,NOW(),$3,$4,$5,0,0,0,'pendiente',$6,$7)
+      VALUES ($1,$2,NOW(),$3,$4,0,$5,0,0,'pendiente',$6,NULL,$7)
       RETURNING *;
     `;
 
     const { rows: rifaRows } = await client.query(insertRifaQ, [
-      nombre,
-      descripcion,
-      fechaFinValida,
-      cantidad_boletos,
-      cantidad_ganadores,
-      modo_finalizacion,
-      admin_id
+    [
+      nombre,            
+      descripcion,      
+      fechaFinValida,      
+      cantidad_boletos,   
+      cantidad_ganadores,  
+      modo_finalizacion,   
+      admin_id          
+    ]          
     ]);
 
     const rifa = rifaRows[0];
