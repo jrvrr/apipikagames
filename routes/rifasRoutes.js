@@ -5,6 +5,7 @@ import {
   rifasConPremios,
   cerrarRifa,
   sortearRifa,
+  editarRifa,
   elegirGanadores
 } from "../controllers/rifasController.js";
 
@@ -16,5 +17,6 @@ router.get("/con-premios", rifasConPremios);
 router.put("/:id/cerrar", cerrarRifa);
 router.post("/:id/sortear", sortearRifa);
 router.post("/:id/elegir-ganadores", elegirGanadores);
+router.put("/:id", editarRifa); 
 
 export default router;

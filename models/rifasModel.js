@@ -101,3 +101,52 @@ export const createRifaConPremiosYBoletos = async ({
     client.release();
   }
 };
+
+export const actualizarRifaModel = async (id, data) => {
+  const {
+    nombre,
+    descripcion,
+    cantidad_boletos,
+    cantidad_ganadores,
+    modo_finalizacion,
+    fecha_fin
+  } = data;
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const updateQ = `
+      UPDATE rifas SET 
+        nombre = $1,
+        descripcion = $2,
+        cantidad_boletos = $3,
+        cantidad_ganadores = $4,
+        modo_finalizacion = $5,
+        fecha_fin = $6
+      WHERE id = $7
+      RETURNING *;
+    `;
+
+    const { rows } = await client.query(updateQ, [
+      nombre,
+      descripcion,
+      cantidad_boletos,
+      cantidad_ganadores,
+      modo_finalizacion,
+      fecha_fin,
+      id
+    ]);
+
+    await client.query("COMMIT");
+    return rows[0];
+
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+
+  } finally {
+    client.release();
+  }
+};

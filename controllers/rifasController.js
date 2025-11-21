@@ -193,3 +193,51 @@ export const sortearRifa = async (req, res) => {
     res.status(500).json({ success: false, error: "Error al sortear ganador" });
   }
 };
+
+export const editarRifa = async (req, res) => {
+  const { id } = req.params;
+  const {
+    nombre,
+    descripcion,
+    cantidad_boletos,
+    cantidad_ganadores,
+    modo_finalizacion,
+    fecha_fin
+  } = req.body;
+
+  try {
+    const query = `
+      UPDATE rifas SET 
+        nombre = $1,
+        descripcion = $2,
+        cantidad_boletos = $3,
+        cantidad_ganadores = $4,
+        modo_finalizacion = $5,
+        fecha_fin = $6
+      WHERE id = $7
+      RETURNING *;
+    `;
+
+    const values = [
+      nombre,
+      descripcion,
+      cantidad_boletos,
+      cantidad_ganadores,
+      modo_finalizacion,
+      fecha_fin || null,
+      id
+    ];
+
+    const result = await pool.query(query, values);
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, message: "Rifa no encontrada" });
+    }
+
+    res.json({ success: true, message: "Rifa actualizada", rifa: result.rows[0] });
+
+  } catch (error) {
+    console.error("Error actualizando rifa:", error);
+    res.status(500).json({ success: false, error: "Error interno al actualizar la rifa" });
+  }
+};
