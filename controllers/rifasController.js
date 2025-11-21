@@ -240,44 +240,56 @@ export const editarRifa = async (req, res) => {
       return res.status(404).json({ success: false, message: "Rifa no encontrada" });
     }
 
+    // Obtener todos los premios actuales
     const { rows: premiosActuales } = await client.query(
       "SELECT id FROM premios WHERE rifa_id = $1",
       [id]
     );
 
     const premiosBD = premiosActuales.map(p => p.id);
-    const premiosEnviados = premios.map(p => p.id).filter(id => id);
+    const premiosEnviados = premios.map(p => p.id).filter(pid => pid);
 
+    // Eliminar premios que ya no existen
     for (const premioId of premiosBD) {
       if (!premiosEnviados.includes(premioId)) {
         await client.query("DELETE FROM premios WHERE id = $1", [premioId]);
       }
     }
 
+    // Insertar o actualizar premios
     for (const premio of premios) {
       if (premio.id) {
         await client.query(
           `UPDATE premios SET 
-            titulo = $1,
-            cantidad = $2
-           WHERE id = $3`,
+              titulo = $1,
+              cantidad = $2
+            WHERE id = $3`,
           [premio.titulo, premio.cantidad, premio.id]
         );
       } else {
         await client.query(
           `INSERT INTO premios (titulo, cantidad, rifa_id)
-           VALUES ($1, $2, $3)`,
+            VALUES ($1, $2, $3)`,
           [premio.titulo, premio.cantidad, id]
         );
       }
     }
+
+    // Obtener los premios ACTUALIZADOS
+    const { rows: premiosActualizados } = await client.query(
+      "SELECT * FROM premios WHERE rifa_id = $1",
+      [id]
+    );
 
     await client.query("COMMIT");
 
     res.json({
       success: true,
       message: "Rifa y premios actualizados correctamente",
-      rifa: result.rows[0]
+      rifa: {
+        ...result.rows[0],
+        premios: premiosActualizados
+      }
     });
 
   } catch (error) {
@@ -286,5 +298,38 @@ export const editarRifa = async (req, res) => {
     res.status(500).json({ success: false, error: "Error interno al actualizar la rifa" });
   } finally {
     client.release();
+  }
+};
+
+export const obtenerRifaPorId = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      "SELECT * FROM rifas WHERE id = $1",
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Rifa no encontrada" });
+    }
+
+    // Obtener premios
+    const premios = await pool.query(
+      "SELECT * FROM premios WHERE rifa_id = $1",
+      [id]
+    );
+
+    res.json({
+      success: true,
+      rifa: {
+        ...result.rows[0],
+        premios: premios.rows
+      }
+    });
+
+  } catch (error) {
+    console.error("Error obteniendo rifa por ID:", error);
+    res.status(500).json({ success: false, error: "Error interno del servidor" });
   }
 };
