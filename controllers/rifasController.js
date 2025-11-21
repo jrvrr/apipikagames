@@ -202,10 +202,15 @@ export const editarRifa = async (req, res) => {
     cantidad_boletos,
     cantidad_ganadores,
     modo_finalizacion,
-    fecha_fin
+    fecha_fin,
+    premios = []
   } = req.body;
 
+  const client = await pool.connect();
+
   try {
+    await client.query("BEGIN");
+
     const query = `
       UPDATE rifas SET 
         nombre = $1,
@@ -228,16 +233,58 @@ export const editarRifa = async (req, res) => {
       id
     ];
 
-    const result = await pool.query(query, values);
+    const result = await client.query(query, values);
 
     if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ success: false, message: "Rifa no encontrada" });
     }
 
-    res.json({ success: true, message: "Rifa actualizada", rifa: result.rows[0] });
+    const { rows: premiosActuales } = await client.query(
+      "SELECT id FROM premios WHERE rifa_id = $1",
+      [id]
+    );
+
+    const premiosBD = premiosActuales.map(p => p.id);
+    const premiosEnviados = premios.map(p => p.id).filter(id => id);
+
+    for (const premioId of premiosBD) {
+      if (!premiosEnviados.includes(premioId)) {
+        await client.query("DELETE FROM premios WHERE id = $1", [premioId]);
+      }
+    }
+
+    for (const premio of premios) {
+      if (premio.id) {
+        await client.query(
+          `UPDATE premios SET 
+            titulo = $1,
+            cantidad = $2
+           WHERE id = $3`,
+          [premio.titulo, premio.cantidad, premio.id]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO premios (titulo, cantidad, rifa_id)
+           VALUES ($1, $2, $3)`,
+          [premio.titulo, premio.cantidad, id]
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      message: "Rifa y premios actualizados correctamente",
+      rifa: result.rows[0]
+    });
 
   } catch (error) {
-    console.error("Error actualizando rifa:", error);
+    await client.query("ROLLBACK");
+    console.error("❌ Error actualizando rifa:", error);
     res.status(500).json({ success: false, error: "Error interno al actualizar la rifa" });
+  } finally {
+    client.release();
   }
 };
