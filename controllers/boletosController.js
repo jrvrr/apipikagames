@@ -1,4 +1,5 @@
 import { getBoletosByRifa, comprarBoletos } from "../models/boletosModel.js";
+import pool from "../config/db.js";
 
 export const obtenerBoletos = async (req, res) => {
   const { rifa_id } = req.params;
@@ -15,11 +16,6 @@ export const obtenerBoletos = async (req, res) => {
     });
   }
 };
-
-/**
- * 🎟️ Comprar uno o varios boletos
- */
-import pool from "../config/db.js";
 
 /**
  * 🎟️ Comprar uno o varios boletos

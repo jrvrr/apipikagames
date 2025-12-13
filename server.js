@@ -29,8 +29,8 @@ app.get("/", (req, res) => {
 
 // Test
 pool.query("SELECT NOW()")
-  .then(res => console.log("✅ Conexión a Supabase OK:", res.rows[0]))
-  .catch(err => console.error("❌ Error conectando a Supabase:", err.message));
+  .then(res => console.log(" Conexión a Supabase OK:", res.rows[0]))
+  .catch(err => console.error(" Error conectando:", err.message));
 
 
 // OBTENER TODAS LAS RIFAS
@@ -113,5 +113,4 @@ app.get("/rifas/:id/boletos", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`));
+export default app;
