@@ -9,6 +9,7 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "private": true,
   "description": "",
   "dependencies": {
     "@vercel/sdk": "^1.16.1",
