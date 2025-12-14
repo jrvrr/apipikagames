@@ -13,7 +13,14 @@ import premiosRoutes from "./routes/premiosRoutes.js";
 import ganadoresRoutes from "./routes/ganadoresRoutes.js";
 
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: "*",
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
+
+app.options("*", (req, res) => res.sendStatus(200));
+
 app.use(express.json());
 
 app.use("/admin", adminRoutes);
