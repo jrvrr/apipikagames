@@ -1,9 +1,8 @@
 import pool from "../config/db.js";
 
-// Obtener boletos por rifa
 export const getBoletosByRifa = async (rifa_id) => {
   const query = `
-    SELECT id, numero, disponible, user_id
+    SELECT id, numero, user_id
     FROM boletos
     WHERE rifa_id = $1
     ORDER BY numero;
@@ -12,38 +11,42 @@ export const getBoletosByRifa = async (rifa_id) => {
   return rows;
 };
 
-// Comprar boletos (versión corregida)
-export const comprarBoletos = async (user_id, boletos, rifa_id) => {
-  const client = await pool.connect();
-  const comprados = [];
-  const fallidos = [];
 
+export const comprarBoletos = async (user_id, numerosBoletos, rifa_id) => {
+  const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    for (const numero of boletos) {
-      const result = await client.query(
-        `
-        UPDATE boletos
-        SET disponible = false, user_id = $1
-        WHERE rifa_id = $2 AND numero = $3::int AND disponible = true
-        RETURNING id, numero, disponible, user_id;
-        `,
-        [user_id, rifa_id, numero]
-      );
+    const { rows: boletosDisponibles } = await client.query(
+      `
+      SELECT id, numero
+      FROM boletos
+      WHERE rifa_id = $1
+        AND numero = ANY($2)
+        AND user_id IS NULL
+      FOR UPDATE
+      `,
+      [rifa_id, numerosBoletos]
+    );
 
-      if (result.rowCount === 0) {
-        fallidos.push({
-          numero,
-          razon: "Boleto no disponible o ya vendido",
-        });
-      } else {
-        comprados.push(result.rows[0]);
-      }
+    if (boletosDisponibles.length !== numerosBoletos.length) {
+      throw new Error("Uno o más boletos no están disponibles");
     }
 
+    await client.query(
+      `
+      UPDATE boletos
+      SET user_id = $1
+      WHERE rifa_id = $2
+        AND numero = ANY($3)
+      `,
+      [user_id, rifa_id, numerosBoletos]
+    );
     await client.query("COMMIT");
-    return { comprados, fallidos };
+    return {
+      message: "Boletos comprados correctamente",
+      boletos: boletosDisponibles
+    };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -52,11 +55,11 @@ export const comprarBoletos = async (user_id, boletos, rifa_id) => {
   }
 };
 
-// Generar boletos
 export const generarBoletos = async (rifa_id, cantidad) => {
   const query = `
-    INSERT INTO boletos (numero, disponible, rifa_id, created_at)
-    SELECT generate_series(1, $1), true, $2, NOW()
+    INSERT INTO boletos (numero, rifa_id, created_at)
+    SELECT gs, $2, NOW()
+    FROM generate_series(1, $1) AS gs;
   `;
   await pool.query(query, [cantidad, rifa_id]);
 };

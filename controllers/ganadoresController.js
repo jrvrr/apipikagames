@@ -58,7 +58,7 @@ export const asignarGanadores = async (req, res) => {
     res.json({ success: true, message: "Ganadores asignados correctamente", ganadores: ganadoresAsignados });
 
   } catch (error) {
-    console.error("❌ Error al asignar ganadores:", error);
+    console.error("Error al asignar ganadores:", error);
     res.status(500).json({ success: false, error: "Error al asignar ganadores" });
   }
 };
@@ -71,7 +71,7 @@ export const obtenerGanadores = async (req, res) => {
     const ganadores = await obtenerGanadoresPorRifa(rifa_id);
     res.json({ success: true, ganadores });
   } catch (error) {
-    console.error("❌ Error al obtener ganadores:", error);
+    console.error("Error al obtener ganadores:", error);
     res.status(500).json({ success: false, error: "Error al obtener ganadores" });
   }
 };

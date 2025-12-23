@@ -101,9 +101,6 @@ export const actualizarPremio = async (req, res) => {
   }
 };
 
-/**
- * 🗑️ Eliminar premio
- */
 export const eliminarPremio = async (req, res) => {
   const { id } = req.params;
 
@@ -116,7 +113,7 @@ export const eliminarPremio = async (req, res) => {
 
     res.json({ success: true, message: "Premio eliminado correctamente" });
   } catch (error) {
-    console.error("❌ Error al eliminar premio:", error);
+    console.error("Error al eliminar premio:", error);
     res.status(500).json({ success: false, error: "Error al eliminar premio" });
   }
 };

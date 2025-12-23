@@ -1,13 +1,11 @@
 import bcrypt from "bcryptjs";
-import { crearUsuario, buscarUsuarioPorCorreo } from "../models/usuariosModel.js";
+import { crearUsuario, buscarUsuarioPorCorreo,} from "../models/usuariosModel.js";
 
-/**
- * 🧾 Registro de usuario
- */
+/* registro */
 export const registrarUsuario = async (req, res) => {
-  const { nombre, correo, contraseña } = req.body;
+  const { nombre, correo, password } = req.body;
 
-  if (!nombre || !correo || !contraseña) {
+  if (!nombre || !correo || !password) {
     return res.status(400).json({
       success: false,
       error: "Faltan datos: nombre, correo o contraseña",
@@ -18,35 +16,45 @@ export const registrarUsuario = async (req, res) => {
     const usuarioExistente = await buscarUsuarioPorCorreo(correo);
 
     if (usuarioExistente) {
-      return res.status(400).json({
+      return res.status(409).json({
         success: false,
-        error: "El correo ya está registrado. Por favor inicia sesión.",
+        error: "El correo ya está registrado",
       });
     }
 
-    const nuevoUsuario = await crearUsuario({ nombre, correo, contraseña });
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const nuevoUsuario = await crearUsuario({
+      nombre,
+      correo,
+      password: passwordHash,
+    });
+
     res.status(201).json({
       success: true,
-      mensaje: "Usuario registrado correctamente.",
-      usuario: nuevoUsuario,
+      mensaje: "Usuario registrado correctamente",
+      usuario: {
+        id: nuevoUsuario.id,
+        nombre: nuevoUsuario.nombre,
+        correo: nuevoUsuario.correo,
+        es_admin: nuevoUsuario.es_admin,
+      },
     });
   } catch (error) {
-    console.error("❌ Error al registrar usuario:", error);
+    console.error("Error al registrar usuario:", error);
+
     res.status(500).json({
       success: false,
-      error: "Error al registrar usuario",
-      detalle: error.message,
+      error: "Error interno del servidor",
     });
   }
 };
 
-/**
- * 🔑 Inicio de sesión
- */
+/*login*/
 export const loginUsuario = async (req, res) => {
-  const { correo, contraseña } = req.body;
+  const { correo, password } = req.body;
 
-  if (!correo || !contraseña) {
+  if (!correo || !password) {
     return res.status(400).json({
       success: false,
       error: "Faltan datos: correo o contraseña",
@@ -57,18 +65,18 @@ export const loginUsuario = async (req, res) => {
     const usuario = await buscarUsuarioPorCorreo(correo);
 
     if (!usuario) {
-      return res.status(404).json({
+      return res.status(401).json({
         success: false,
-        error: "Usuario no encontrado",
+        error: "Credenciales inválidas",
       });
     }
 
-    const coincide = await bcrypt.compare(contraseña, usuario.password);
+    const coincide = await bcrypt.compare(password, usuario.password);
 
     if (!coincide) {
       return res.status(401).json({
         success: false,
-        error: "Contraseña incorrecta",
+        error: "Credenciales inválidas",
       });
     }
 
@@ -82,15 +90,12 @@ export const loginUsuario = async (req, res) => {
         es_admin: usuario.es_admin,
       },
     });
-  } 
+  } catch (error) {
+    console.error("Error al iniciar sesión:", error);
 
-  
-  catch (error) {
-    console.error("❌ Error al iniciar sesión:", error);
     res.status(500).json({
       success: false,
-      error: "Error al iniciar sesión",
-      detalle: error.message,
+      error: "Error interno del servidor",
     });
   }
 };

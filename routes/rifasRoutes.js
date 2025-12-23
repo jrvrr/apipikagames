@@ -4,7 +4,6 @@ import {
   listarRifas,
   rifasConPremios,
   cerrarRifa,
-  sortearRifa,
   editarRifa,
   obtenerRifaPorId,
   elegirGanadores
@@ -17,7 +16,6 @@ router.get("/", listarRifas);
 router.get("/con-premios", rifasConPremios);
 router.get("/:id", obtenerRifaPorId);
 router.put("/:id/cerrar", cerrarRifa);
-router.post("/:id/sortear", sortearRifa);
 router.post("/:id/elegir-ganadores", elegirGanadores);
 router.put("/:id", editarRifa); 
 

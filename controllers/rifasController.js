@@ -2,32 +2,63 @@ import pool from "../config/db.js";
 import { generarBoletos } from "../models/boletosModel.js";
 import { createRifaConPremiosYBoletos, cerrarRifa as cerrarRifaModel } from "../models/rifasModel.js";
 
-
-// Crear rifa
 export const crearRifa = async (req, res) => {
   const {
     nombre,
     descripcion,
     cantidad_boletos,
     cantidad_ganadores = 1,
-    modo_finalizacion = "manual",
+    modo_finalizacion,
     fecha_fin = null,
     admin_id,
     premios = []
   } = req.body;
 
-  // Validación mejorada
-  if (!nombre || !cantidad_boletos || admin_id == null) {
+  if (!nombre?.trim()) {
+    return res.status(400).json({ error: "El nombre es obligatorio" });
+  }
+
+  if (!descripcion?.trim()) {
+    return res.status(400).json({ error: "La descripción es obligatoria" });
+  }
+
+  if (!Number.isInteger(cantidad_boletos) || cantidad_boletos <= 0) {
+    return res.status(400).json({ error: "Cantidad de boletos inválida" });
+  }
+
+  if (!Number.isInteger(cantidad_ganadores) || cantidad_ganadores <= 0) {
+    return res.status(400).json({ error: "Cantidad de ganadores inválida" });
+  }
+
+  if (!modo_finalizacion) {
+    return res.status(400).json({ error: "Modo de finalización requerido" });
+  }
+
+  if (modo_finalizacion === "fecha" && !fecha_fin) {
     return res.status(400).json({
-      success: false,
-      error: "Faltan campos requeridos: nombre, cantidad_boletos, admin_id"
+      error: "fecha_fin es obligatoria cuando el modo es 'fecha'"
     });
   }
 
-  try {
+  if (!Array.isArray(premios) || premios.length === 0) {
+  return res.status(400).json({
+    error: "Debe especificar al menos un premio"
+  });
+  }
 
-    // 🔥 LOG PARA VER EXACTAMENTE LO QUE LLEGÓ DESDE ANGULAR
-    console.log("📥 Datos recibidos en /rifas:", {
+  const totalPremios = premios.reduce(
+    (acc, p) => acc + (Number(p.cantidad) || 0),
+    0
+  );
+
+  if (totalPremios !== cantidad_ganadores) {
+    return res.status(400).json({
+      error: `La suma de premios (${totalPremios}) debe ser igual a la cantidad de ganadores (${cantidad_ganadores})`
+    });
+  }
+  
+  try {
+    const rifa = await createRifaConPremiosYBoletos({
       nombre,
       descripcion,
       cantidad_boletos,
@@ -38,39 +69,18 @@ export const crearRifa = async (req, res) => {
       premios
     });
 
-    const rifa = await createRifaConPremiosYBoletos({
-      nombre,
-      descripcion: descripcion ?? "",
-      cantidad_boletos: Number(cantidad_boletos),
-      cantidad_ganadores: Number(cantidad_ganadores),
-      modo_finalizacion,
-      fecha_fin,
-      admin_id, // ⛔ quitar Number() si es UUID
-      premios
-    });
-
-    // 🔥 LOG PARA VER LO QUE SE INSERTÓ
-    console.log("✅ RIFA INSERTADA:", rifa);
-
     res.status(201).json({
       success: true,
-      message: "🎉 Rifa creada correctamente",
+      message: "Rifa creada correctamente",
       rifa
     });
 
   } catch (error) {
-
-    console.error("❌ Error al crear rifa:", error.message);
-    console.error("📌 STACK:", error.stack);
-
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    console.error("Error al crear rifa:", error);
+    res.status(500).json({ error: "Error interno del servidor" });
   }
 };
-
-// 🟡 Obtener todas las rifas
+  
 export const listarRifas = async (req, res) => {
   try {
     const { rows } = await pool.query(`
@@ -83,77 +93,139 @@ export const listarRifas = async (req, res) => {
   }
 };
 
-// 🟣 Obtener rifas con premios
 export const rifasConPremios = async (req, res) => {
   try {
     const { rows } = await pool.query(`
-      SELECT r.id, r.nombre, r.descripcion, r.estado, p.titulo AS premio, p.cantidad
-      FROM rifas r
-      LEFT JOIN premios p ON r.id = p.rifa_id
-      ORDER BY r.fecha_inicio DESC
+      SELECT
+      r.id,
+      r.nombre,
+      r.descripcion,
+      r.estado,
+      json_agg(
+        json_build_object(
+          'titulo', p.titulo,
+          'cantidad', p.cantidad
+        )
+      ) AS premios
+    FROM rifas r
+    LEFT JOIN premios p ON r.id = p.rifa_id
+    GROUP BY r.id
+    ORDER BY r.fecha_inicio DESC;
     `);
     res.json({ success: true, rifas: rows });
   } catch (error) {
-    console.error("❌ Error al obtener rifas con premios:", error);
+    console.error("Error al obtener rifas con premios:", error);
     res.status(500).json({ success: false, error: "Error al obtener rifas con premios" });
   }
 };
 
-// 🏆 Finalizar rifa y elegir ganadores
 export const elegirGanadores = async (req, res) => {
   const { id } = req.params;
+  const client = await pool.connect();
 
   try {
-    // ✅ Obtener boletos vendidos
-    const { rows: boletos } = await pool.query(
-      "SELECT id, user_id FROM boletos WHERE rifa_id = $1 AND disponible = false",
+    await client.query("BEGIN");
+
+    const rifaRes = await client.query(
+      `SELECT estado FROM rifas WHERE id = $1`,
       [id]
     );
 
-    if (boletos.length === 0) {
-      return res.status(400).json({ success: false, message: "No hay boletos vendidos" });
+    if (rifaRes.rowCount === 0) {
+      throw new Error("Rifa no encontrada");
     }
 
-    const { rows: rifaData } = await pool.query(
-      "SELECT cantidad_ganadores FROM rifas WHERE id = $1",
+    if (rifaRes.rows[0].estado !== "activa") {
+      throw new Error("La rifa no está activa");
+    }
+
+    const premiosRes = await client.query(
+      `SELECT id, cantidad FROM premios WHERE rifa_id = $1`,
       [id]
     );
-    const cantidad = rifaData[0]?.cantidad_ganadores || 1;
 
+    if (premiosRes.rowCount === 0) {
+      throw new Error("La rifa no tiene premios");
+    }
+
+    const boletosRes = await client.query(
+      `SELECT id, user_id FROM boletos
+       WHERE rifa_id = $1 AND user_id IS NOT NULL`,
+      [id]
+    );
+
+    if (boletosRes.rowCount === 0) {
+      throw new Error("No hay boletos vendidos");
+    }
+
+    let boletos = [...boletosRes.rows];
     const ganadores = [];
-    const boletosDisponibles = [...boletos];
 
-    for (let i = 0; i < cantidad && boletosDisponibles.length > 0; i++) {
-      const randomIndex = Math.floor(Math.random() * boletosDisponibles.length);
-      const boletoGanador = boletosDisponibles.splice(randomIndex, 1)[0];
+    for (const premio of premiosRes.rows) {
+      for (let i = 0; i < premio.cantidad; i++) {
+        if (boletos.length === 0) break;
 
-      // ✅ Asignar premio si existe
-      const { rows: premio } = await pool.query(
-        "SELECT id FROM premios WHERE rifa_id = $1 LIMIT 1",
-        [id]
-      );
-      const premio_id = premio[0]?.id || null;
+        const index = Math.floor(Math.random() * boletos.length);
+        const boletoGanador = boletos[index];
 
-      // ⚠️ columna corregida: created_at (no created_ad)
-      await pool.query(
-        `INSERT INTO ganadores (rifa_id, premio_id, user_id, boleto_id, created_at)
-         VALUES ($1, $2, $3, $4, NOW())`,
-        [id, premio_id, boletoGanador.user_id, boletoGanador.id]
-      );
+        const existe = await client.query(
+          `
+          SELECT 1 FROM ganadores
+          WHERE rifa_id = $1 AND boleto_id = $2
+          `,
+          [id, boletoGanador.id]
+        );
 
-      ganadores.push(boletoGanador.user_id);
+        if (existe.rowCount > 0) {
+          boletos.splice(index, 1);
+          continue;
+        }
+
+        await client.query(
+          `INSERT INTO ganadores (rifa_id, premio_id, boleto_id, created_at)
+           VALUES ($1, $2, $3, NOW())`,
+          [id, premio.id, boletoGanador.id]
+        );
+
+        ganadores.push({
+          premio_id: premio.id,
+          boleto_id: boletoGanador.id,
+          user_id: boletoGanador.user_id
+        });
+
+        boletos = boletos.filter(
+          b => b.user_id !== boletoGanador.user_id
+        );
+      }
     }
 
-    await pool.query("UPDATE rifas SET estado='finalizada' WHERE id=$1", [id]);
+    await client.query(
+      `UPDATE rifas SET estado = 'finalizada' WHERE id = $1`,
+      [id]
+    );
 
-    res.json({ success: true, ganadores });
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      mensaje: "Rifa finalizada correctamente",
+      ganadores
+    });
+
   } catch (error) {
-    console.error("❌ Error al elegir ganadores:", error);
-    res.status(500).json({ success: false, error: "Error al elegir ganadores" });
+    await client.query("ROLLBACK");
+    console.error("Error al elegir ganadores:", error.message);
+
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+
+  } finally {
+    client.release();
   }
 };
 
-// 🟤 Cerrar rifa manualmente
 export const cerrarRifa = async (req, res) => {
   const { id } = req.params;
 
@@ -161,36 +233,8 @@ export const cerrarRifa = async (req, res) => {
 const result = await cerrarRifaModel(id);
     res.json({ success: true, message: "Rifa cerrada correctamente", rifa: result });
   } catch (error) {
-    console.error("❌ Error al cerrar rifa:", error);
+    console.error("Error al cerrar rifa:", error);
     res.status(500).json({ success: false, error: "Error al cerrar rifa" });
-  }
-};
-
-// 🎲 Sortear un solo ganador (modo simple)
-export const sortearRifa = async (req, res) => {
-  const { id } = req.params;
-
-  try {
-    const boletos = await pool.query(
-      "SELECT user_id FROM boletos WHERE rifa_id = $1 AND disponible = false",
-      [id]
-    );
-
-    if (boletos.rows.length === 0) {
-      return res.status(400).json({ success: false, error: "No hay participantes" });
-    }
-
-    const ganador = boletos.rows[Math.floor(Math.random() * boletos.rows.length)].user_id;
-
-    await pool.query(
-      "UPDATE rifas SET ganador_id = $1, estado = 'finalizada' WHERE id = $2",
-      [ganador, id]
-    );
-
-    res.json({ success: true, message: "Ganador seleccionado 🎉", ganador });
-  } catch (error) {
-    console.error("❌ Error al sortear:", error);
-    res.status(500).json({ success: false, error: "Error al sortear ganador" });
   }
 };
 
@@ -205,6 +249,27 @@ export const editarRifa = async (req, res) => {
     fecha_fin,
     premios = []
   } = req.body;
+
+    if (Array.isArray(premios) && premios.length > 0) {
+      if (!Number.isInteger(cantidad_ganadores) || cantidad_ganadores <= 0) {
+          return res.status(400).json({
+            success: false,
+            error: "cantidad_ganadores es obligatoria al modificar premios"
+          });
+        }
+
+        const totalPremios = premios.reduce(
+          (acc, p) => acc + (Number(p.cantidad) || 0),
+          0
+        );
+
+        if (totalPremios !== cantidad_ganadores) {
+          return res.status(400).json({
+            success: false,
+            error: `La suma de premios (${totalPremios}) debe ser igual a la cantidad de ganadores (${cantidad_ganadores})`
+          });
+        }
+    }
 
   const client = await pool.connect();
 
@@ -240,23 +305,43 @@ export const editarRifa = async (req, res) => {
       return res.status(404).json({ success: false, message: "Rifa no encontrada" });
     }
 
-    // Obtener todos los premios actuales
     const { rows: premiosActuales } = await client.query(
       "SELECT id FROM premios WHERE rifa_id = $1",
       [id]
     );
 
+  if (Array.isArray(premios) && premios.length > 0) {
     const premiosBD = premiosActuales.map(p => p.id);
     const premiosEnviados = premios.map(p => p.id).filter(pid => pid);
 
-    // Eliminar premios que ya no existen
     for (const premioId of premiosBD) {
       if (!premiosEnviados.includes(premioId)) {
         await client.query("DELETE FROM premios WHERE id = $1", [premioId]);
       }
     }
 
-    // Insertar o actualizar premios
+    for (const premio of premios) {
+      if (premio.id) {
+        await client.query(
+          `UPDATE premios SET titulo = $1, cantidad = $2 WHERE id = $3`,
+          [premio.titulo, premio.cantidad, premio.id]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO premios (titulo, cantidad, rifa_id)
+          VALUES ($1, $2, $3)`,
+          [premio.titulo, premio.cantidad, id]
+        );
+      }
+    }
+  }
+
+    for (const premioId of premiosBD) {
+      if (!premiosEnviados.includes(premioId)) {
+        await client.query("DELETE FROM premios WHERE id = $1", [premioId]);
+      }
+    }
+
     for (const premio of premios) {
       if (premio.id) {
         await client.query(
@@ -275,7 +360,6 @@ export const editarRifa = async (req, res) => {
       }
     }
 
-    // Obtener los premios ACTUALIZADOS
     const { rows: premiosActualizados } = await client.query(
       "SELECT * FROM premios WHERE rifa_id = $1",
       [id]
@@ -294,7 +378,7 @@ export const editarRifa = async (req, res) => {
 
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Error actualizando rifa:", error);
+    console.error("Error actualizando rifa:", error);
     res.status(500).json({ success: false, error: "Error interno al actualizar la rifa" });
   } finally {
     client.release();
