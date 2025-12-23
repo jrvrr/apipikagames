@@ -19,7 +19,8 @@ export const obtenerBoletos = async (req, res) => {
 
 /* Comprar uno o varios boletos */
 export const comprar = async (req, res) => {
-  const { user_id, boletos } = req.body;
+  const body = req.body || {};
+  const { user_id, boletos } = body;
   const { rifa_id } = req.params;
 
   if (!user_id || !Array.isArray(boletos) || boletos.length === 0) {
@@ -34,7 +35,24 @@ export const comprar = async (req, res) => {
   try {
     await client.query("BEGIN");
 
-    // Bloquear boletos solicitados
+    // 🔒 1. VALIDAR QUE LA RIFA EXISTA Y ESTÉ ACTIVA
+    const { rows: rifas } = await client.query(
+      `SELECT estado
+       FROM rifas
+       WHERE id = $1
+       FOR UPDATE`,
+      [rifa_id]
+    );
+
+    if (rifas.length === 0) {
+      throw new Error("Rifa no encontrada");
+    }
+
+    if (rifas[0].estado !== "activa") {
+      throw new Error("La rifa no está activa");
+    }
+
+    // 🎟 2. BLOQUEAR BOLETOS SOLICITADOS
     const { rows } = await client.query(
       `
       SELECT id, numero
@@ -51,7 +69,7 @@ export const comprar = async (req, res) => {
       throw new Error("Uno o más boletos ya fueron vendidos");
     }
 
-    // Marcar boletos como vendidos
+    // 🎯 3. MARCAR BOLETOS COMO VENDIDOS
     const boletoIds = rows.map(b => b.id);
 
     await client.query(
@@ -63,7 +81,7 @@ export const comprar = async (req, res) => {
       [user_id, boletoIds]
     );
 
-    // Registrar compras
+    // 🧾 4. REGISTRAR COMPRAS
     for (const boleto_id of boletoIds) {
       await client.query(
         `
@@ -85,10 +103,12 @@ export const comprar = async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Error al comprar boletos:", error.message);
+
     res.status(400).json({
       success: false,
       error: error.message
     });
+
   } finally {
     client.release();
   }

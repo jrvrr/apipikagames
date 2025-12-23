@@ -230,11 +230,27 @@ export const cerrarRifa = async (req, res) => {
   const { id } = req.params;
 
   try {
-const result = await cerrarRifaModel(id);
-    res.json({ success: true, message: "Rifa cerrada correctamente", rifa: result });
+    const rifa = await cerrarRifaModel(id);
+
+    if (!rifa) {
+      return res.status(400).json({
+        success: false,
+        error: "La rifa no existe o ya está cerrada"
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Rifa cerrada correctamente",
+      rifa
+    });
+
   } catch (error) {
     console.error("Error al cerrar rifa:", error);
-    res.status(500).json({ success: false, error: "Error al cerrar rifa" });
+    res.status(500).json({
+      success: false,
+      error: "Error al cerrar rifa"
+    });
   }
 };
 
@@ -379,7 +395,7 @@ export const editarRifa = async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Error actualizando rifa:", error);
-    res.status(500).json({ success: false, error: "Error interno al actualizar la rifa" });
+    res.status(500).json({ success: false, error: "No se puede editar una rifa finalizada" });
   } finally {
     client.release();
   }

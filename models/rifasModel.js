@@ -1,8 +1,5 @@
 import pool from "../config/db.js";
 
-/* =========================
-   CREAR RIFA + PREMIOS + BOLETOS
-========================= */
 export const createRifaConPremiosYBoletos = async ({
   nombre,
   descripcion,
@@ -81,13 +78,16 @@ export const createRifaConPremiosYBoletos = async ({
 ========================= */
 export const cerrarRifa = async (id) => {
   const { rows } = await pool.query(
-    `UPDATE rifas
-     SET estado = 'finalizada'
-     WHERE id = $1
-     RETURNING *`,
+    `
+    UPDATE rifas
+    SET estado = 'cerrada'
+    WHERE id = $1
+      AND estado = 'activa'
+    RETURNING *;
+    `,
     [id]
   );
-  return rows[0];
+  return rows[0] || null;
 };
 
 /* =========================
