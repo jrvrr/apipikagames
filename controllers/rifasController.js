@@ -6,6 +6,7 @@ export const crearRifa = async (req, res) => {
   const {
     nombre,
     descripcion,
+    precio,
     cantidad_boletos,
     cantidad_ganadores = 1,
     modo_finalizacion,
@@ -20,6 +21,11 @@ export const crearRifa = async (req, res) => {
 
   if (!descripcion?.trim()) {
     return res.status(400).json({ error: "La descripción es obligatoria" });
+  }
+
+  const precioParsed = Number(precio);
+  if (!precioParsed || isNaN(precioParsed) || precioParsed <= 0) {
+    return res.status(400).json({ error: "El precio de los boletos es obligatorio y mayor a 0" });
   }
 
   if (!Number.isInteger(cantidad_boletos) || cantidad_boletos <= 0) {
@@ -61,6 +67,7 @@ export const crearRifa = async (req, res) => {
     const rifa = await createRifaConPremiosYBoletos({
       nombre,
       descripcion,
+      precio: precioParsed,
       cantidad_boletos,
       cantidad_ganadores,
       modo_finalizacion,
@@ -84,7 +91,17 @@ export const crearRifa = async (req, res) => {
 export const listarRifas = async (req, res) => {
   try {
     const { rows } = await pool.query(`
-      SELECT * FROM rifas ORDER BY fecha_inicio DESC
+      SELECT 
+        r.*,
+        COALESCE(
+          (SELECT json_agg(b.numero) 
+           FROM boletos b 
+           WHERE b.rifa_id = r.id AND (b.user_id IS NOT NULL OR b.estado = 'RESERVADO' OR b.estado = 'VENDIDO')
+          ), 
+          '[]'::json
+        ) AS boletos_ocupados
+      FROM rifas r 
+      ORDER BY r.fecha_inicio DESC
     `);
     res.json({ success: true, rifas: rows });
   } catch (error) {
@@ -259,6 +276,7 @@ export const editarRifa = async (req, res) => {
   const {
     nombre,
     descripcion,
+    precio,
     cantidad_boletos,
     cantidad_ganadores,
     modo_finalizacion,
@@ -296,17 +314,19 @@ export const editarRifa = async (req, res) => {
       UPDATE rifas SET 
         nombre = $1,
         descripcion = $2,
-        cantidad_boletos = $3,
-        cantidad_ganadores = $4,
-        modo_finalizacion = $5,
-        fecha_fin = $6
-      WHERE id = $7
+        precio = $3,
+        cantidad_boletos = $4,
+        cantidad_ganadores = $5,
+        modo_finalizacion = $6,
+        fecha_fin = $7
+      WHERE id = $8
       RETURNING *;
     `;
 
     const values = [
       nombre,
       descripcion,
+      precio ? Number(precio) : null,
       cantidad_boletos,
       cantidad_ganadores,
       modo_finalizacion,

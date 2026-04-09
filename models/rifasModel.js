@@ -3,6 +3,7 @@ import pool from "../config/db.js";
 export const createRifaConPremiosYBoletos = async ({
   nombre,
   descripcion,
+  precio,
   cantidad_boletos,
   cantidad_ganadores,
   modo_finalizacion,
@@ -20,6 +21,7 @@ export const createRifaConPremiosYBoletos = async ({
       INSERT INTO rifas (
         nombre,
         descripcion,
+        precio,
         fecha_inicio,
         fecha_fin,
         cantidad_boletos,
@@ -28,13 +30,14 @@ export const createRifaConPremiosYBoletos = async ({
         modo_finalizacion,
         admin_id
       )
-      VALUES ($1, $2, NOW(), $3, $4, $5, 'activa', $6, $7)
+      VALUES ($1, $2, $3, NOW(), $4, $5, $6, 'activa', $7, $8)
       RETURNING *
     `;
 
     const { rows: rifaRows } = await client.query(insertRifaQ, [
       nombre,
       descripcion,
+      precio,
       fecha_fin,
       cantidad_boletos,
       cantidad_ganadores,
@@ -97,6 +100,7 @@ export const actualizarRifaModel = async (id, data) => {
   const {
     nombre,
     descripcion,
+    precio,
     cantidad_boletos,
     cantidad_ganadores,
     modo_finalizacion,
@@ -112,17 +116,19 @@ export const actualizarRifaModel = async (id, data) => {
       UPDATE rifas SET
         nombre = COALESCE($1, nombre),
         descripcion = COALESCE($2, descripcion),
-        cantidad_boletos = COALESCE($3, cantidad_boletos),
-        cantidad_ganadores = COALESCE($4, cantidad_ganadores),
-        modo_finalizacion = COALESCE($5, modo_finalizacion),
-        fecha_fin = COALESCE($6, fecha_fin)
-      WHERE id = $7
+        precio = COALESCE($3, precio),
+        cantidad_boletos = COALESCE($4, cantidad_boletos),
+        cantidad_ganadores = COALESCE($5, cantidad_ganadores),
+        modo_finalizacion = COALESCE($6, modo_finalizacion),
+        fecha_fin = COALESCE($7, fecha_fin)
+      WHERE id = $8
       RETURNING *;
     `;
 
     const { rows } = await client.query(updateQ, [
       nombre,
       descripcion,
+      precio,
       cantidad_boletos,
       cantidad_ganadores,
       modo_finalizacion,

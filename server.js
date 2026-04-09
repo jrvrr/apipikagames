@@ -1,16 +1,18 @@
+console.log("Starting server initialization...");
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 
 dotenv.config();
 
-import pool from "./config/db.js"; 
+import pool from "./config/db.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import rifasRoutes from "./routes/rifasRoutes.js";
 import boletosRoutes from "./routes/boletosRoutes.js";
 import usuariosRoutes from "./routes/usuariosRoutes.js";
 import premiosRoutes from "./routes/premiosRoutes.js";
 import ganadoresRoutes from "./routes/ganadoresRoutes.js";
+import paypalRoutes from "./routes/paypalRoutes.js";
 
 const app = express();
 app.use(cors());
@@ -22,15 +24,35 @@ app.use("/boletos", boletosRoutes);
 app.use("/usuarios", usuariosRoutes);
 app.use("/premios", premiosRoutes);
 app.use("/ganadores", ganadoresRoutes);
+app.use("/paypal", paypalRoutes);
 
 app.get("/", (req, res) => {
   res.send("API funcionando correctamente ✅");
 });
 
-// Test
-pool.query("SELECT NOW()")
+
+// Test y Migración simple
+pool.query("ALTER TABLE rifas ADD COLUMN IF NOT EXISTS precio DECIMAL(10,2) DEFAULT '50.00'")
+  .then(() => pool.query("SELECT NOW()"))
   .then(res => console.log(" Conexión a Supabase OK:", res.rows[0]))
   .catch(err => console.error(" Error conectando:", err.message));
+
+// Liberador Automático de Boletos Pendientes
+setInterval(async () => {
+  try {
+    const result = await pool.query(`
+      UPDATE boletos 
+      SET estado = 'LIBRE', pago_id = NULL, reservado_at = NULL 
+      WHERE estado = 'RESERVADO' 
+      AND reservado_at < NOW() - INTERVAL '4 minutes'
+    `);
+    if (result.rowCount > 0) {
+      console.log(`⏱️ Liberados ${result.rowCount} boletos reservados que expiraron pasados 4 minutos.`);
+    }
+  } catch (error) {
+    console.error("Error al liberar boletos auto-vencidos:", error.message);
+  }
+}, 60000); // 1 minuto
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`));

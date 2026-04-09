@@ -1,0 +1,94 @@
+import { crearOrden, capturarOrden } from "../services/paypalService.js";
+import { crearPago, completarPago, fallarPago } from "../models/pagosModel.js";
+import { reservarBoletos, venderBoletos, liberarBoletos } from "../models/boletosModel.js";
+import pool from "../config/db.js";
+
+export const crearOrdenPaypal = async (req, res) => {
+  try {
+    const { rifaId, numero, monto, usuario_id } = req.body;
+    console.log("=== CREAR ORDEN PAYPAL ===");
+    console.log("Payload recibido:", req.body);
+
+    if (!rifaId || !numero || !monto || !usuario_id) {
+      console.error("Faltan datos en el payload.");
+      return res.status(400).json({ error: "Datos incompletos" });
+    }
+
+    console.log("Buscando boleto con:", { rifaId, numero });
+    const { rows } = await pool.query(
+      `SELECT id, estado, user_id FROM boletos WHERE rifa_id = $1 AND numero = $2 FOR UPDATE`,
+      [rifaId, numero]
+    );
+
+    console.log("Resultado de búsqueda plana:", rows);
+
+    const matchRows = rows.filter(r => r.user_id === null && (r.estado === 'LIBRE' || r.estado === null));
+    console.log("Coinciden con criterios de disponibilidad?", matchRows);
+
+    if (matchRows.length === 0) {
+      return res.status(400).json({ error: "Boleto no disponible" });
+    }
+
+    const boletoId = matchRows[0].id;
+
+    const orden = await crearOrden(monto);
+
+    const pagoId = await crearPago({
+      paypalOrderId: orden.id,
+      rifaId,
+      monto
+    });
+
+    await reservarBoletos(pagoId, [boletoId]);
+    res.json({
+      orderId: orden.id,
+      approveUrl: orden.links.find(l => l.rel === "approve")?.href
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Error al crear orden PayPal" });
+  }
+};
+
+export const capturarPagoPaypal = async (req, res) => {
+  const { orderID, usuario_id, rifa_id, numero } = req.body;
+
+  if (!orderID || !usuario_id || !rifa_id || !numero) {
+    return res.status(400).json({ error: "Datos incompletos requeridos" });
+  }
+
+  try {
+    const pagoPaypal = await capturarOrden(orderID);
+
+    if (pagoPaypal.status !== "COMPLETED") {
+      await fallarPago(orderID);
+      await liberarBoletos(orderID);
+      return res.status(400).json({ error: "Pago no completado" });
+    }
+
+    await completarPago(orderID);
+    await venderBoletos(orderID);
+
+    // Asignar el boleto al usuario y crear la compra
+    const { rows } = await pool.query(
+      `UPDATE boletos SET user_id = $1 WHERE rifa_id = $2 AND numero = $3 AND pago_id = (SELECT id FROM pagos WHERE paypal_order_id = $4) RETURNING id`,
+      [usuario_id, rifa_id, numero, orderID]
+    );
+
+    if (rows.length > 0) {
+      const boletoId = rows[0].id;
+      await pool.query(
+        `INSERT INTO compras (user_id, rifa_id, boleto_id, fecha_compra) VALUES ($1, $2, $3, NOW())`,
+        [usuario_id, rifa_id, boletoId]
+      );
+    }
+
+    res.json({ success: true, details: pagoPaypal });
+
+  } catch (error) {
+    console.error("Error al capturar pago:", error);
+    res.status(500).json({ error: "Error al capturar pago PayPal" });
+  }
+};
+
