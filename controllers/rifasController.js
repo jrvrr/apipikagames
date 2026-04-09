@@ -99,7 +99,14 @@ export const listarRifas = async (req, res) => {
            WHERE b.rifa_id = r.id AND (b.user_id IS NOT NULL OR b.estado = 'RESERVADO' OR b.estado = 'VENDIDO')
           ), 
           '[]'::json
-        ) AS boletos_ocupados
+        ) AS boletos_ocupados,
+        COALESCE(
+          (SELECT json_agg(json_build_object('id', p.id, 'titulo', p.titulo, 'cantidad', p.cantidad)) 
+           FROM premios p 
+           WHERE p.rifa_id = r.id
+          ), 
+          '[]'::json
+        ) AS premios
       FROM rifas r 
       ORDER BY r.fecha_inicio DESC
     `);
@@ -426,20 +433,20 @@ export const obtenerRifaPorId = async (req, res) => {
 
     // Obtener ganadores
     const ganadores = await pool.query(
-      `SELECT g.id, p.titulo AS premio, b.numero AS numero_boleto, u.nombre AS ganador_nombre, u.email AS ganador_email 
+      `SELECT g.id, p.titulo AS premio, b.numero AS numero_boleto, u.nombre AS ganador_nombre, u.correo AS ganador_email 
        FROM ganadores g 
        JOIN premios p ON g.premio_id = p.id 
        JOIN boletos b ON g.boleto_id = b.id 
-       JOIN usuarios u ON b.user_id = u.id 
+       JOIN users u ON b.user_id = u.id 
        WHERE g.rifa_id = $1`,
       [id]
     );
 
     // Obtener participantes (boletos con dueños reales)
     const participantes = await pool.query(
-      `SELECT b.numero, b.estado, u.nombre, u.email 
+      `SELECT b.numero, b.estado, u.nombre, u.correo AS email 
        FROM boletos b 
-       JOIN usuarios u ON b.user_id = u.id 
+       JOIN users u ON b.user_id = u.id 
        WHERE b.rifa_id = $1 AND b.estado IN ('RESERVADO', 'VENDIDO')
        ORDER BY b.numero ASC`,
       [id]
