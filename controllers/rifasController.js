@@ -505,11 +505,16 @@ export const eliminarRifa = async (req, res) => {
     await client.query("BEGIN");
 
     // Borrar dependencias primero para evitar error de Llave Foranea (23503)
+    // El orden es CRÍTICO: 
+    // 1. Ganadores dependen de boletos y premios
     await client.query("DELETE FROM ganadores WHERE rifa_id = $1", [id]);
-    await client.query("DELETE FROM premios WHERE rifa_id = $1", [id]);
+    // 2. Compras dependen de boletos
     await client.query("DELETE FROM compras WHERE rifa_id = $1", [id]);
-    await client.query("DELETE FROM pagos WHERE rifa_id = $1", [id]);
+    // 3. Boletos dependen de pagos (tienen un pago_id)
     await client.query("DELETE FROM boletos WHERE rifa_id = $1", [id]);
+    // 4. Pagos y Premios solo dependen de la rifa, ya están libres
+    await client.query("DELETE FROM pagos WHERE rifa_id = $1", [id]);
+    await client.query("DELETE FROM premios WHERE rifa_id = $1", [id]);
 
     const result = await client.query("DELETE FROM rifas WHERE id = $1 RETURNING *", [id]);
 
