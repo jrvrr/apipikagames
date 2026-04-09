@@ -157,7 +157,7 @@ export const elegirGanadores = async (req, res) => {
     }
 
     const premiosRes = await client.query(
-      `SELECT id, cantidad FROM premios WHERE rifa_id = $1`,
+      `SELECT id, cantidad, titulo FROM premios WHERE rifa_id = $1`,
       [id]
     );
 
@@ -204,9 +204,18 @@ export const elegirGanadores = async (req, res) => {
           [id, premio.id, boletoGanador.id]
         );
 
+        const userInfoRes = await client.query(
+          `SELECT u.nombre, b.numero FROM boletos b
+           LEFT JOIN usuarios u ON b.user_id = u.id
+           WHERE b.id = $1`, [boletoGanador.id]
+        );
+        const userInfo = userInfoRes.rows[0];
+
         ganadores.push({
+          premio: premio.titulo,
           premio_id: premio.id,
-          boleto_id: boletoGanador.id,
+          numero_boleto: userInfo.numero,
+          ganador_nombre: userInfo.nombre || 'Usuario Desconocido',
           user_id: boletoGanador.user_id
         });
 
@@ -371,31 +380,6 @@ export const editarRifa = async (req, res) => {
       }
     }
   }
-
-    for (const premioId of premiosBD) {
-      if (!premiosEnviados.includes(premioId)) {
-        await client.query("DELETE FROM premios WHERE id = $1", [premioId]);
-      }
-    }
-
-    for (const premio of premios) {
-      if (premio.id) {
-        await client.query(
-          `UPDATE premios SET 
-              titulo = $1,
-              cantidad = $2
-            WHERE id = $3`,
-          [premio.titulo, premio.cantidad, premio.id]
-        );
-      } else {
-        await client.query(
-          `INSERT INTO premios (titulo, cantidad, rifa_id)
-            VALUES ($1, $2, $3)`,
-          [premio.titulo, premio.cantidad, id]
-        );
-      }
-    }
-
     const { rows: premiosActualizados } = await client.query(
       "SELECT * FROM premios WHERE rifa_id = $1",
       [id]
@@ -415,7 +399,7 @@ export const editarRifa = async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Error actualizando rifa:", error);
-    res.status(500).json({ success: false, error: "No se puede editar una rifa finalizada" });
+    res.status(500).json({ success: false, error: error.message || "Error al editar la rifa" });
   } finally {
     client.release();
   }
@@ -440,16 +424,68 @@ export const obtenerRifaPorId = async (req, res) => {
       [id]
     );
 
+    // Obtener ganadores
+    const ganadores = await pool.query(
+      `SELECT g.id, p.titulo AS premio, b.numero AS numero_boleto, u.nombre AS ganador_nombre, u.email AS ganador_email 
+       FROM ganadores g 
+       JOIN premios p ON g.premio_id = p.id 
+       JOIN boletos b ON g.boleto_id = b.id 
+       JOIN usuarios u ON b.user_id = u.id 
+       WHERE g.rifa_id = $1`,
+      [id]
+    );
+
+    // Obtener participantes (boletos con dueños reales)
+    const participantes = await pool.query(
+      `SELECT b.numero, b.estado, u.nombre, u.email 
+       FROM boletos b 
+       JOIN usuarios u ON b.user_id = u.id 
+       WHERE b.rifa_id = $1 AND b.estado IN ('RESERVADO', 'VENDIDO')
+       ORDER BY b.numero ASC`,
+      [id]
+    );
+
     res.json({
       success: true,
       rifa: {
         ...result.rows[0],
-        premios: premios.rows
+        premios: premios.rows,
+        ganadores: ganadores.rows,
+        participantes: participantes.rows
       }
     });
 
   } catch (error) {
     console.error("Error obteniendo rifa por ID:", error);
+    res.status(500).json({ success: false, error: "Error interno del servidor" });
+  }
+};
+
+export const cambiarEstadoRifa = async (req, res) => {
+  const { id } = req.params;
+  const { estado } = req.body;
+
+  if (!estado || !['activa', 'suspendida'].includes(estado)) {
+    return res.status(400).json({ success: false, error: "Estado inválido. Debe ser 'activa' o 'suspendida'." });
+  }
+
+  try {
+    const result = await pool.query(
+      "UPDATE rifas SET estado = $1 WHERE id = $2 RETURNING *",
+      [estado, id]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, error: "Rifa no encontrada" });
+    }
+
+    res.json({
+      success: true,
+      message: `Rifa ${estado === 'activa' ? 'activada' : 'suspendida'} correctamente`,
+      rifa: result.rows[0]
+    });
+  } catch (error) {
+    console.error("Error cambiando estado de la rifa:", error);
     res.status(500).json({ success: false, error: "Error interno del servidor" });
   }
 };
