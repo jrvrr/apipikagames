@@ -496,3 +496,35 @@ export const cambiarEstadoRifa = async (req, res) => {
     res.status(500).json({ success: false, error: "Error interno del servidor" });
   }
 };
+
+export const eliminarRifa = async (req, res) => {
+  const { id } = req.params;
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Borrar dependencias primero para evitar error de Llave Foranea (23503)
+    await client.query("DELETE FROM ganadores WHERE rifa_id = $1", [id]);
+    await client.query("DELETE FROM premios WHERE rifa_id = $1", [id]);
+    await client.query("DELETE FROM compras WHERE rifa_id = $1", [id]);
+    await client.query("DELETE FROM pagos WHERE rifa_id = $1", [id]);
+    await client.query("DELETE FROM boletos WHERE rifa_id = $1", [id]);
+
+    const result = await client.query("DELETE FROM rifas WHERE id = $1 RETURNING *", [id]);
+
+    if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ success: false, error: "Rifa no encontrada" });
+    }
+
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Rifa y toda su información asociada eliminada correctamente." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Error al eliminar rifa:", error);
+    res.status(500).json({ success: false, error: "Error interno al eliminar la rifa" });
+  } finally {
+    client.release();
+  }
+};

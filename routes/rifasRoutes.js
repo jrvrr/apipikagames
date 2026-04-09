@@ -7,7 +7,8 @@ import {
   editarRifa,
   obtenerRifaPorId,
   elegirGanadores,
-  cambiarEstadoRifa
+  cambiarEstadoRifa,
+  eliminarRifa
 } from "../controllers/rifasController.js";
 
 const router = express.Router();
@@ -19,6 +20,7 @@ router.get("/:id", obtenerRifaPorId);
 router.put("/:id/cerrar", cerrarRifa);
 router.post("/:id/elegir-ganadores", elegirGanadores);
 router.put("/:id/estado", cambiarEstadoRifa);
-router.put("/:id", editarRifa); 
+router.put("/:id", editarRifa);
+router.delete("/:id", eliminarRifa);
 
 export default router;
