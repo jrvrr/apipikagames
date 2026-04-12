@@ -75,7 +75,8 @@ export const comprar = async (req, res) => {
     await client.query(
       `
       UPDATE boletos
-      SET user_id = $1
+      SET user_id = $1,
+          estado = 'VENDIDO'
       WHERE id = ANY($2)
       `,
       [user_id, boletoIds]
@@ -155,8 +156,14 @@ export const apartar = async (req, res) => {
       [rifa_id, boletos]
     );
 
+    if (rowsBoletos.length === 0) {
+      throw new Error("Ninguno de los boletos seleccionados está disponible.");
+    }
+
     if (rowsBoletos.length !== boletos.length) {
-      throw new Error("Uno o más boletos ya no están disponibles");
+      const encontrados = rowsBoletos.map(b => b.numero);
+      const faltantes = boletos.filter(n => !encontrados.includes(n));
+      throw new Error(`Los boletos #${faltantes.join(", #")} ya no están disponibles.`);
     }
 
     const boletoIds = rowsBoletos.map(b => b.id);
@@ -197,7 +204,7 @@ export const apartar = async (req, res) => {
     console.error("Error al apartar boletos:", error.message);
     res.status(400).json({
       success: false,
-      error: error.message
+      error: error.message || "Error al apartar boletos"
     });
   } finally {
     client.release();

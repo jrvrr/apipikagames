@@ -10,7 +10,8 @@ import {
   cambiarEstadoRifa,
   eliminarRifa,
   confirmarPagoManual,
-  eliminarParticipante
+  eliminarParticipante,
+  listarParticipantesPendientes
 } from "../controllers/rifasController.js";
 
 const router = express.Router();
@@ -18,6 +19,7 @@ const router = express.Router();
 router.post("/", crearRifa);
 router.get("/", listarRifas);
 router.get("/con-premios", rifasConPremios);
+router.get("/participantes/pendientes", listarParticipantesPendientes);
 router.get("/:id", obtenerRifaPorId);
 router.put("/:id/cerrar", cerrarRifa);
 router.post("/:id/elegir-ganadores", elegirGanadores);

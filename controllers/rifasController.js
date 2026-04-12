@@ -622,3 +622,30 @@ export const eliminarParticipante = async (req, res) => {
     client.release();
   }
 };
+
+/* Listar todos los boletos en estado RESERVADO de todas las rifas */
+export const listarParticipantesPendientes = async (req, res) => {
+  try {
+    const query = `
+      SELECT 
+        b.numero, 
+        b.estado, 
+        b.reservado_at,
+        u.nombre AS usuario_nombre, 
+        u.correo AS usuario_correo,
+        r.nombre AS rifa_nombre, 
+        r.id AS rifa_id
+      FROM boletos b
+      JOIN usuarios u ON b.user_id = u.id
+      JOIN rifas r ON b.rifa_id = r.id
+      WHERE b.estado = 'RESERVADO'
+      ORDER BY b.reservado_at DESC;
+    `;
+    
+    const { rows } = await pool.query(query);
+    res.json({ success: true, pendientes: rows });
+  } catch (error) {
+    console.error("Error al obtener participantes pendientes:", error);
+    res.status(500).json({ success: false, error: "Error al obtener participantes pendientes" });
+  }
+};

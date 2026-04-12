@@ -36,7 +36,8 @@ export const comprarBoletos = async (user_id, numerosBoletos, rifa_id) => {
     await client.query(
       `
       UPDATE boletos
-      SET user_id = $1
+      SET user_id = $1,
+          estado = 'VENDIDO'
       WHERE rifa_id = $2
         AND numero = ANY($3)
       `,
