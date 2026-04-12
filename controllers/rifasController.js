@@ -533,3 +533,92 @@ export const eliminarRifa = async (req, res) => {
     client.release();
   }
 };
+
+/* Confirmar pago manual de un boleto (Admin) */
+export const confirmarPagoManual = async (req, res) => {
+  const { id, numero } = req.params;
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. Obtener el boleto reservado
+    const { rows: boletos } = await client.query(
+      `SELECT id, user_id, estado FROM boletos 
+       WHERE rifa_id = $1 AND numero = $2 AND estado = 'RESERVADO' FOR UPDATE`,
+      [id, numero]
+    );
+
+    if (boletos.length === 0) {
+      throw new Error("Boleto no encontrado o no está en estado RESERVADO");
+    }
+
+    const boleto = boletos[0];
+
+    // 2. Marcar como VENDIDO
+    await client.query(
+      `UPDATE boletos SET estado = 'VENDIDO', reservado_at = NULL WHERE id = $1`,
+      [boleto.id]
+    );
+
+    // 3. Confirmar la compra en la tabla compras
+    await client.query(
+      `UPDATE compras SET estado = 'completado', fecha_compra = NOW()
+       WHERE user_id = $1 AND rifa_id = $2 AND boleto_id = $3`,
+      [boleto.user_id, id, boleto.id]
+    );
+
+    // Nota: Si por alguna razón no existía en compras (casos borde), podrías insertarlo aquí
+    // Pero con el nuevo flujo de 'apartar', ya debería existir.
+
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Boleto confirmado como VENDIDO" });
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+    res.status(400).json({ success: false, error: error.message });
+  } finally {
+    client.release();
+  }
+};
+
+/* Eliminar participante / Liberar boleto (Admin) */
+export const eliminarParticipante = async (req, res) => {
+  const { id, numero } = req.params;
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. Validar que el boleto exista y no esté ya libre
+    const { rows: boletos } = await client.query(
+      `SELECT id FROM boletos WHERE rifa_id = $1 AND numero = $2 FOR UPDATE`,
+      [id, numero]
+    );
+
+    if (boletos.length === 0) throw new Error("Boleto no encontrado");
+
+    // 2. Liberar boleto
+    await client.query(
+      `UPDATE boletos 
+       SET user_id = NULL, estado = 'LIBRE', reservado_at = NULL, pago_id = NULL 
+       WHERE rifa_id = $1 AND numero = $2`,
+      [id, numero]
+    );
+
+    // 3. Eliminar o cancelar compra asociada
+    await client.query(
+      `DELETE FROM compras WHERE rifa_id = $1 AND boleto_id = $2`,
+      [id, boletos[0].id]
+    );
+
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Boleto liberado correctamente" });
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+    res.status(400).json({ success: false, error: error.message });
+  } finally {
+    client.release();
+  }
+};

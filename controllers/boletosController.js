@@ -113,3 +113,93 @@ export const comprar = async (req, res) => {
     client.release();
   }
 };
+
+/* Apartar uno o varios boletos (Reserva manual - OXXO/TRANSFERENCIA) */
+export const apartar = async (req, res) => {
+  const body = req.body || {};
+  const { user_id, boletos } = body;
+  const { rifa_id } = req.params;
+
+  if (!user_id || !Array.isArray(boletos) || boletos.length === 0) {
+    return res.status(400).json({
+      success: false, 
+      error: "Datos inválidos"
+    });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. Validar que la rifa exista y esté activa
+    const { rows: rifas } = await client.query(
+      `SELECT estado FROM rifas WHERE id = $1 FOR UPDATE`,
+      [rifa_id]
+    );
+
+    if (rifas.length === 0) throw new Error("Rifa no encontrada");
+    if (rifas[0].estado !== "activa") throw new Error("La rifa no está activa");
+
+    // 2. Verificar disponibilidad de boletos
+    const { rows: rowsBoletos } = await client.query(
+      `
+      SELECT id, numero
+      FROM boletos
+      WHERE rifa_id = $1
+        AND numero = ANY($2)
+        AND user_id IS NULL
+        AND (estado = 'LIBRE' OR estado IS NULL)
+      FOR UPDATE
+      `,
+      [rifa_id, boletos]
+    );
+
+    if (rowsBoletos.length !== boletos.length) {
+      throw new Error("Uno o más boletos ya no están disponibles");
+    }
+
+    const boletoIds = rowsBoletos.map(b => b.id);
+
+    // 3. Marcar boletos como RESERVADO
+    await client.query(
+      `
+      UPDATE boletos
+      SET user_id = $1,
+          estado = 'RESERVADO',
+          reservado_at = NOW()
+      WHERE id = ANY($2)
+      `,
+      [user_id, boletoIds]
+    );
+
+    // 4. Registrar en la tabla compras como PENDIENTE
+    for (const boleto_id of boletoIds) {
+      await client.query(
+        `
+        INSERT INTO compras (user_id, rifa_id, boleto_id, fecha_compra, estado)
+        VALUES ($1, $2, $3, NOW(), 'pendiente')
+        `,
+        [user_id, rifa_id, boleto_id]
+      );
+    }
+
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      message: "Boletos apartados correctamente. Pendiente de pago manual.",
+      boletos: rowsBoletos.map(b => b.numero)
+    });
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Error al apartar boletos:", error.message);
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  } finally {
+    client.release();
+  }
+};

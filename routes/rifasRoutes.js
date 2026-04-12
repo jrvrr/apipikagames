@@ -8,7 +8,9 @@ import {
   obtenerRifaPorId,
   elegirGanadores,
   cambiarEstadoRifa,
-  eliminarRifa
+  eliminarRifa,
+  confirmarPagoManual,
+  eliminarParticipante
 } from "../controllers/rifasController.js";
 
 const router = express.Router();
@@ -22,5 +24,9 @@ router.post("/:id/elegir-ganadores", elegirGanadores);
 router.put("/:id/estado", cambiarEstadoRifa);
 router.put("/:id", editarRifa);
 router.delete("/:id", eliminarRifa);
+
+// Gestión de participantes/compras manuales
+router.put("/:id/participantes/:numero/confirmar", confirmarPagoManual);
+router.delete("/:id/participantes/:numero", eliminarParticipante);
 
 export default router;

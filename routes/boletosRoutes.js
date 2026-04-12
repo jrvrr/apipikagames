@@ -1,9 +1,10 @@
 import express from "express";
-import { obtenerBoletos, comprar } from "../controllers/boletosController.js";
+import { obtenerBoletos, comprar, apartar } from "../controllers/boletosController.js";
 
 const router = express.Router();
 
 router.get("/:rifa_id", obtenerBoletos);
 router.post("/:rifa_id/comprar", comprar); 
+router.post("/:rifa_id/apartar", apartar); 
 
 export default router;
