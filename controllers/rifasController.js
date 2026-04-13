@@ -213,7 +213,7 @@ export const elegirGanadores = async (req, res) => {
 
         const userInfoRes = await client.query(
           `SELECT u.nombre, b.numero FROM boletos b
-           LEFT JOIN usuarios u ON b.user_id = u.id
+           LEFT JOIN users u ON b.user_id = u.id
            WHERE b.id = $1`, [boletoGanador.id]
         );
         const userInfo = userInfoRes.rows[0];
@@ -416,23 +416,25 @@ export const obtenerRifaPorId = async (req, res) => {
   const { id } = req.params;
 
   try {
-    const result = await pool.query(
+    const rifaRes = await pool.query(
       "SELECT * FROM rifas WHERE id = $1",
       [id]
     );
 
-    if (result.rows.length === 0) {
+    if (rifaRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: "Rifa no encontrada" });
     }
 
+    const rifa = rifaRes.rows[0];
+
     // Obtener premios
-    const premios = await pool.query(
+    const premiosRes = await pool.query(
       "SELECT * FROM premios WHERE rifa_id = $1",
       [id]
     );
 
     // Obtener ganadores
-    const ganadores = await pool.query(
+    const ganadoresRes = await pool.query(
       `SELECT g.id, p.titulo AS premio, b.numero AS numero_boleto, u.nombre AS ganador_nombre, u.correo AS ganador_email 
        FROM ganadores g 
        JOIN premios p ON g.premio_id = p.id 
@@ -443,7 +445,7 @@ export const obtenerRifaPorId = async (req, res) => {
     );
 
     // Obtener participantes (boletos con dueños reales)
-    const participantes = await pool.query(
+    const participantesRes = await pool.query(
       `SELECT b.numero, b.estado, u.nombre, u.correo AS email 
        FROM boletos b 
        JOIN users u ON b.user_id = u.id 
@@ -455,10 +457,10 @@ export const obtenerRifaPorId = async (req, res) => {
     res.json({
       success: true,
       rifa: {
-        ...result.rows[0],
-        premios: premios.rows,
-        ganadores: ganadores.rows,
-        participantes: participantes.rows
+        ...rifaRes.rows[0],
+        premios: premiosRes.rows,
+        ganadores: ganadoresRes.rows,
+        participantes: participantesRes.rows
       }
     });
 
@@ -636,7 +638,7 @@ export const listarParticipantesPendientes = async (req, res) => {
         r.nombre AS rifa_nombre, 
         r.id AS rifa_id
       FROM boletos b
-      JOIN usuarios u ON b.user_id = u.id
+      JOIN users u ON b.user_id = u.id
       JOIN rifas r ON b.rifa_id = r.id
       WHERE b.estado = 'RESERVADO'
       ORDER BY b.reservado_at DESC;

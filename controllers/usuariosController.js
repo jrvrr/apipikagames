@@ -1,5 +1,11 @@
 import bcrypt from "bcryptjs";
-import { crearUsuario, buscarUsuarioPorCorreo,} from "../models/usuariosModel.js";
+import { 
+  crearUsuario, 
+  buscarUsuarioPorCorreo, 
+  listarUsuarios as modelListar, 
+  buscarUsuarioPorId, 
+  eliminarUsuario as modelEliminar 
+} from "../models/usuariosModel.js";
 
 /* registro */
 export const registrarUsuario = async (req, res) => {
@@ -97,5 +103,48 @@ export const loginUsuario = async (req, res) => {
       success: false,
       error: "Error interno del servidor",
     });
+  }
+};
+
+/* Listar Usuarios (Admin) */
+export const listarUsuarios = async (req, res) => {
+  try {
+    const usuarios = await modelListar();
+    res.json({ success: true, usuarios });
+  } catch (error) {
+    console.error("Error al listar usuarios:", error);
+    res.status(500).json({ success: false, error: "Error al listar usuarios" });
+  }
+};
+
+/* Eliminar Usuario (Admin) */
+export const eliminarUsuario = async (req, res) => {
+  const { id } = req.params;
+  const { adminId } = req.query; // Se espera ?adminId=... en la URL
+
+  if (!adminId) {
+    return res.status(401).json({ success: false, error: "Identificación de administrador requerida" });
+  }
+
+  try {
+    // Verificar si el que solicita es admin
+    const requester = await buscarUsuarioPorId(adminId);
+    if (!requester || !requester.es_admin) {
+      return res.status(403).json({ success: false, error: "No tienes permisos de administrador para esta acción" });
+    }
+
+    const eliminado = await modelEliminar(id);
+    if (!eliminado) {
+      return res.status(404).json({ success: false, error: "Usuario no encontrado" });
+    }
+
+    res.json({ 
+      success: true, 
+      mensaje: "Usuario eliminado correctamente y sus boletos han sido liberados", 
+      usuario: { id: eliminado.id, nombre: eliminado.nombre } 
+    });
+  } catch (error) {
+    console.error("Error en eliminarUsuario:", error);
+    res.status(500).json({ success: false, error: "Error interno al eliminar usuario" });
   }
 };

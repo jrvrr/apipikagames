@@ -16,7 +16,7 @@ export const obtenerGanadoresPorRifa = async (rifa_id) => {
   const query = `
     SELECT g.*, u.nombre AS nombre_usuario, p.titulo AS premio
     FROM ganadores g
-    LEFT JOIN usuarios u ON g.usuario_id = u.id
+    LEFT JOIN users u ON g.usuario_id = u.id
     LEFT JOIN premios p ON g.premio_id = p.id
     WHERE g.rifa_id = $1;
   `;
