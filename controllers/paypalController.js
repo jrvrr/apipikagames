@@ -5,19 +5,19 @@ import pool from "../config/db.js";
 
 export const crearOrdenPaypal = async (req, res) => {
   try {
-    const { rifaId, numero, monto, usuario_id } = req.body;
+    const { rifa_id, numero, monto, usuario_id } = req.body;
     console.log("=== CREAR ORDEN PAYPAL ===");
     console.log("Payload recibido:", req.body);
 
-    if (!rifaId || !numero || !monto || !usuario_id) {
+    if (!rifa_id || !numero || !monto || !usuario_id) {
       console.error("Faltan datos en el payload.");
       return res.status(400).json({ error: "Datos incompletos" });
     }
 
-    console.log("Buscando boleto con:", { rifaId, numero });
+    console.log("Buscando boleto con:", { rifa_id, numero });
     const { rows } = await pool.query(
       `SELECT id, estado, user_id FROM boletos WHERE rifa_id = $1 AND numero = $2 FOR UPDATE`,
-      [rifaId, numero]
+      [rifa_id, numero]
     );
 
     console.log("Resultado de búsqueda plana:", rows);

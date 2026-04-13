@@ -446,7 +446,7 @@ export const obtenerRifaPorId = async (req, res) => {
 
     // Obtener participantes (boletos con dueños reales)
     const participantesRes = await pool.query(
-      `SELECT b.numero, b.estado, u.nombre, u.correo AS email 
+      `SELECT b.numero, b.estado, u.id AS user_id, u.nombre, u.correo AS email, u.es_admin 
        FROM boletos b 
        JOIN users u ON b.user_id = u.id 
        WHERE b.rifa_id = $1 AND b.estado IN ('RESERVADO', 'VENDIDO')

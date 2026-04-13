@@ -4,7 +4,8 @@ import {
   buscarUsuarioPorCorreo, 
   listarUsuarios as modelListar, 
   buscarUsuarioPorId, 
-  eliminarUsuario as modelEliminar 
+  eliminarUsuario as modelEliminar,
+  actualizarUsuario as modelActualizar
 } from "../models/usuariosModel.js";
 
 /* registro */
@@ -120,7 +121,7 @@ export const listarUsuarios = async (req, res) => {
 /* Eliminar Usuario (Admin) */
 export const eliminarUsuario = async (req, res) => {
   const { id } = req.params;
-  const { adminId } = req.query; // Se espera ?adminId=... en la URL
+  const adminId = req.query.adminId || req.body.adminId; // Recuperar adminId de query o body
 
   if (!adminId) {
     return res.status(401).json({ success: false, error: "Identificación de administrador requerida" });
@@ -146,5 +147,63 @@ export const eliminarUsuario = async (req, res) => {
   } catch (error) {
     console.error("Error en eliminarUsuario:", error);
     res.status(500).json({ success: false, error: "Error interno al eliminar usuario" });
+  }
+};
+
+/* Actualizar Usuario (Admin) */
+export const actualizarUsuario = async (req, res) => {
+  const { id } = req.params;
+  const { adminId, nombre, correo, es_admin, password } = req.body;
+
+  if (!adminId) {
+    return res.status(401).json({ success: false, error: "Identificación de administrador requerida" });
+  }
+
+  try {
+    // Verificar si el que solicita es admin
+    const requester = await buscarUsuarioPorId(adminId);
+    if (!requester || !requester.es_admin) {
+      return res.status(403).json({ success: false, error: "No tienes permisos de administrador para esta acción" });
+    }
+
+    let passwordHash = undefined;
+    if (password && password.trim() !== "") {
+      passwordHash = await bcrypt.hash(password, 10);
+    }
+
+    const actualizado = await modelActualizar(id, { 
+      nombre, 
+      correo, 
+      es_admin, 
+      password: passwordHash 
+    });
+    if (!actualizado) {
+      return res.status(404).json({ success: false, error: "Usuario no encontrado" });
+    }
+
+    res.json({ 
+      success: true, 
+      mensaje: "Usuario actualizado correctamente", 
+      usuario: actualizado 
+    });
+  } catch (error) {
+    console.error("Error en actualizarUsuario:", error);
+    res.status(500).json({ success: false, error: "Error interno al actualizar usuario" });
+  }
+};
+/* Obtener Usuario por ID (Admin o el propio usuario) */
+export const obtenerUsuario = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const usuario = await buscarUsuarioPorId(id);
+    if (!usuario) {
+      return res.status(404).json({ success: false, error: "Usuario no encontrado" });
+    }
+
+    res.json({ success: true, usuario });
+  } catch (error) {
+    console.error("Error en obtenerUsuario:", error);
+    res.status(500).json({ success: false, error: "Error interno al obtener usuario" });
   }
 };
