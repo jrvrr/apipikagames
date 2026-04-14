@@ -65,28 +65,36 @@ export const eliminarUsuario = async (id) => {
     );
     const pagoIds = boletosConPagos.map(p => p.pago_id);
 
-    // 1. Eliminar de la tabla ganadores
-    await client.query("DELETE FROM ganadores WHERE usuario_id = $1", [id]);
-
-    // 2. Liberar boletos asociados
+    // 1. Eliminar de la tabla ganadores (asociados al usuario directamente o por sus boletos)
+    await client.query(`
+      DELETE FROM ganadores 
+      WHERE user_id = $1 
+         OR boleto_id IN (SELECT id FROM boletos WHERE user_id = $1)
+    `, [id]);
+    
+    // 2. Liberar boletos asociados (IMPORTANTE: Limpiar pago_id aquí primero)
     await client.query(`
       UPDATE boletos 
       SET user_id = NULL, estado = 'LIBRE', reservado_at = NULL, pago_id = NULL 
       WHERE user_id = $1
     `, [id]);
-
+    
     // 3. Eliminar compras asociadas
     await client.query("DELETE FROM compras WHERE user_id = $1", [id]);
-
-    // 4. Eliminar pagos (opcional pero solicitado: "de todos lados")
+    
+    // 4. Eliminar pagos (solo si no están referenciados por otros boletos/compras)
     if (pagoIds.length > 0) {
-      await client.query("DELETE FROM pagos WHERE id = ANY($1)", [pagoIds]);
+      try {
+        await client.query("DELETE FROM pagos WHERE id = ANY($1)", [pagoIds]);
+      } catch (e) {
+        console.log("Aviso: Algunos pagos no se pudieron eliminar por estar referenciados, se mantienen por integridad.");
+      }
     }
-
+    
     // 5. Eliminar de la tabla users
     const query = "DELETE FROM users WHERE id = $1 RETURNING *";
     const { rows } = await client.query(query, [id]);
-
+    
     await client.query("COMMIT");
     return rows[0] || null;
   } catch (error) {

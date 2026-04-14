@@ -101,6 +101,20 @@ export const listarRifas = async (req, res) => {
           '[]'::json
         ) AS boletos_ocupados,
         COALESCE(
+          (SELECT json_agg(b.numero) 
+           FROM boletos b 
+           WHERE b.rifa_id = r.id AND (b.estado = 'VENDIDO' OR (b.estado IS NULL AND b.user_id IS NOT NULL))
+          ), 
+          '[]'::json
+        ) AS boletos_vendidos,
+        COALESCE(
+          (SELECT json_agg(b.numero) 
+           FROM boletos b 
+           WHERE b.rifa_id = r.id AND b.estado = 'RESERVADO'
+          ), 
+          '[]'::json
+        ) AS boletos_reservados,
+        COALESCE(
           (SELECT json_agg(json_build_object('id', p.id, 'titulo', p.titulo, 'cantidad', p.cantidad)) 
            FROM premios p 
            WHERE p.rifa_id = r.id
@@ -636,7 +650,8 @@ export const listarParticipantesPendientes = async (req, res) => {
         u.nombre AS usuario_nombre, 
         u.correo AS usuario_correo,
         r.nombre AS rifa_nombre, 
-        r.id AS rifa_id
+        r.id AS rifa_id,
+        r.precio AS rifa_precio
       FROM boletos b
       JOIN users u ON b.user_id = u.id
       JOIN rifas r ON b.rifa_id = r.id
