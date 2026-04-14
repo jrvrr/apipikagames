@@ -109,7 +109,19 @@ export const loginUsuario = async (req, res) => {
 
 /* Listar Usuarios (Admin) */
 export const listarUsuarios = async (req, res) => {
+  const adminId = req.query.adminId || req.body.adminId;
+
+  if (!adminId) {
+    return res.status(401).json({ success: false, error: "Identificación de administrador requerida" });
+  }
+
   try {
+    // Verificar si el que solicita es admin
+    const requester = await buscarUsuarioPorId(adminId);
+    if (!requester || !requester.es_admin) {
+      return res.status(403).json({ success: false, error: "No tienes permisos de administrador para esta acción" });
+    }
+
     const usuarios = await modelListar();
     res.json({ success: true, usuarios });
   } catch (error) {
@@ -145,8 +157,12 @@ export const eliminarUsuario = async (req, res) => {
       usuario: { id: eliminado.id, nombre: eliminado.nombre } 
     });
   } catch (error) {
-    console.error("Error en eliminarUsuario:", error);
-    res.status(500).json({ success: false, error: "Error interno al eliminar usuario" });
+    console.error("❌ Error CRÍTICO en eliminarUsuario:", error);
+    res.status(500).json({ 
+      success: false, 
+      error: "Error interno al eliminar usuario",
+      detalle: error.message 
+    });
   }
 };
 
@@ -187,8 +203,12 @@ export const actualizarUsuario = async (req, res) => {
       usuario: actualizado 
     });
   } catch (error) {
-    console.error("Error en actualizarUsuario:", error);
-    res.status(500).json({ success: false, error: "Error interno al actualizar usuario" });
+    console.error("❌ Error CRÍTICO en actualizarUsuario:", error);
+    res.status(500).json({ 
+      success: false, 
+      error: "Error interno al actualizar usuario",
+      detalle: error.message 
+    });
   }
 };
 /* Obtener Usuario por ID (Admin o el propio usuario) */

@@ -68,7 +68,7 @@ export const eliminarUsuario = async (id) => {
     // 1. Eliminar de la tabla ganadores (asociados al usuario directamente o por sus boletos)
     await client.query(`
       DELETE FROM ganadores 
-      WHERE user_id = $1 
+      WHERE usuario_id = $1 
          OR boleto_id IN (SELECT id FROM boletos WHERE user_id = $1)
     `, [id]);
     
