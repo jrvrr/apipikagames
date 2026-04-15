@@ -1,6 +1,6 @@
 import pool from "../config/db.js";
 
-export const crearPago = async ({ paypalOrderId, rifaId, monto }) => {
+export const crearPago = async ({ paypalOrderId, rifa_id, monto }) => {
   const query = `
     INSERT INTO pagos (paypal_order_id, rifa_id, monto, estado)
     VALUES ($1, $2, $3, 'PENDING')
@@ -9,7 +9,7 @@ export const crearPago = async ({ paypalOrderId, rifaId, monto }) => {
 
   const { rows } = await pool.query(query, [
     paypalOrderId,
-    rifaId,
+    rifa_id,
     monto
   ]);
 

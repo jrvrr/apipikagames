@@ -54,7 +54,7 @@ export const crearOrdenPaypal = async (req, res) => {
 
     const pagoId = await crearPago({
       paypalOrderId: orden.id,
-      rifaId,
+      rifa_id,
       monto
     });
 
@@ -65,8 +65,15 @@ export const crearOrdenPaypal = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Error en crearOrdenPaypal:", error.response?.data || error.message || error);
-    res.status(500).json({ error: "Error al crear orden PayPal" });
+    console.error("Error en crearOrdenPaypal:", {
+      message: error.message,
+      response: error.response?.data,
+      stack: error.stack
+    });
+    res.status(500).json({ 
+      error: "Error al crear orden PayPal",
+      details: error.response?.data?.message || error.message 
+    });
   }
 };
 

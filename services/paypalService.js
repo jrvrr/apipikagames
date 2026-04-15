@@ -32,6 +32,7 @@ export const getPayPalToken = async () => {
 
 export const crearOrden = async (monto) => {
   try {
+    console.log("Creando orden PayPal con monto:", monto, "tipo:", typeof monto);
     const token = await getPayPalToken();
 
     const response = await axios.post(
@@ -41,7 +42,7 @@ export const crearOrden = async (monto) => {
         purchase_units: [{
           amount: {
             currency_code: "MXN",
-            value: monto
+            value: String(monto)
           }
         }]
       },
@@ -52,9 +53,14 @@ export const crearOrden = async (monto) => {
       }
     );
 
+    console.log("Orden PayPal creada exitosamente:", response.data.id);
     return response.data;
   } catch (error) {
-    console.error("Error creando orden PayPal:", error.response?.data || error.message);
+    console.error("Error creando orden PayPal:", {
+      status: error.response?.status,
+      data: error.response?.data,
+      message: error.message
+    });
     throw error;
   }
 };

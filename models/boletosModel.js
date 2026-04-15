@@ -58,7 +58,7 @@ export const comprarBoletos = async (user_id, numerosBoletos, rifa_id) => {
 
 export const generarBoletos = async (rifa_id, cantidad) => {
   const query = `
-    INSERT INTO boletos (numero, rifa_id, created_at)
+    INSERT INTO boletos (numero, rifa_id, creado_at)
     SELECT gs, $2, NOW()
     FROM generate_series(1, $1) AS gs;
   `;
