@@ -1,7 +1,26 @@
-import { crearOrden, capturarOrden } from "../services/paypalService.js";
+import { crearOrden, capturarOrden, getPayPalToken } from "../services/paypalService.js";
 import { crearPago, completarPago, fallarPago } from "../models/pagosModel.js";
 import { reservarBoletos, venderBoletos, liberarBoletos } from "../models/boletosModel.js";
 import pool from "../config/db.js";
+
+export const testPayPalConnection = async (req, res) => {
+  try {
+    await getPayPalToken();
+    res.json({
+      success: true,
+      message: "Token PayPal obtenido correctamente",
+      env: process.env.PAYPAL_ENV || "production",
+      baseUrl: process.env.PAYPAL_BASE_URL || "https://api-m.paypal.com"
+    });
+  } catch (error) {
+    console.error("Error en testPayPalConnection:", error.response?.data || error.message || error);
+    res.status(500).json({
+      success: false,
+      error: "No se pudo obtener token PayPal",
+      details: error.response?.data || error.message || "Error desconocido"
+    });
+  }
+};
 
 export const crearOrdenPaypal = async (req, res) => {
   try {
@@ -46,7 +65,7 @@ export const crearOrdenPaypal = async (req, res) => {
     });
 
   } catch (error) {
-    console.error(error);
+    console.error("Error en crearOrdenPaypal:", error.response?.data || error.message || error);
     res.status(500).json({ error: "Error al crear orden PayPal" });
   }
 };
@@ -87,7 +106,7 @@ export const capturarPagoPaypal = async (req, res) => {
     res.json({ success: true, details: pagoPaypal });
 
   } catch (error) {
-    console.error("Error al capturar pago:", error);
+    console.error("Error en capturarPagoPaypal:", error.response?.data || error.message || error);
     res.status(500).json({ error: "Error al capturar pago PayPal" });
   }
 };

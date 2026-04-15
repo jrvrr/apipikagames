@@ -1,61 +1,83 @@
 import axios from "axios";
 import { PAYPAL_CONFIG } from "../config/paypal.js";
 
+console.log("PayPal config:", {
+  env: PAYPAL_CONFIG.env,
+  baseUrl: PAYPAL_CONFIG.baseUrl,
+  clientId: PAYPAL_CONFIG.clientId ? "[SET]" : "[MISSING]",
+  webhookId: PAYPAL_CONFIG.webhookId ? "[SET]" : "[MISSING]"
+});
+
 export const getPayPalToken = async () => {
-  const response = await axios.post(
-    `${PAYPAL_CONFIG.baseUrl}/v1/oauth2/token`,
-    "grant_type=client_credentials",
-    {
-      auth: {
-        username: PAYPAL_CONFIG.clientId,
-        password: PAYPAL_CONFIG.clientSecret
-      },
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded"
+  try {
+    const response = await axios.post(
+      `${PAYPAL_CONFIG.baseUrl}/v1/oauth2/token`,
+      "grant_type=client_credentials",
+      {
+        auth: {
+          username: PAYPAL_CONFIG.clientId,
+          password: PAYPAL_CONFIG.clientSecret
+        },
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        }
       }
-    }
-  );
-  return response.data.access_token;
+    );
+    return response.data.access_token;
+  } catch (error) {
+    console.error("Error obteniendo token PayPal:", error.response?.data || error.message);
+    throw error;
+  }
 };
 
 export const crearOrden = async (monto) => {
-  const token = await getPayPalToken();
+  try {
+    const token = await getPayPalToken();
 
-  const response = await axios.post(
-    `${PAYPAL_CONFIG.baseUrl}/v2/checkout/orders`,
-    {
-      intent: "CAPTURE",
-      purchase_units: [{
-        amount: {
-          currency_code: "MXN",
-          value: monto
+    const response = await axios.post(
+      `${PAYPAL_CONFIG.baseUrl}/v2/checkout/orders`,
+      {
+        intent: "CAPTURE",
+        purchase_units: [{
+          amount: {
+            currency_code: "MXN",
+            value: monto
+          }
+        }]
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
         }
-      }]
-    },
-    {
-      headers: {
-        Authorization: `Bearer ${token}`
       }
-    }
-  );
+    );
 
-  return response.data;
+    return response.data;
+  } catch (error) {
+    console.error("Error creando orden PayPal:", error.response?.data || error.message);
+    throw error;
+  }
 };
 
 export const capturarOrden = async (orderID) => {
-  const token = await getPayPalToken();
+  try {
+    const token = await getPayPalToken();
 
-  const response = await axios.post(
-    `${PAYPAL_CONFIG.baseUrl}/v2/checkout/orders/${orderID}/capture`,
-    {},
-    {
-      headers: {
-        Authorization: `Bearer ${token}`
+    const response = await axios.post(
+      `${PAYPAL_CONFIG.baseUrl}/v2/checkout/orders/${orderID}/capture`,
+      {},
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
       }
-    }
-  );
+    );
 
-  return response.data;
+    return response.data;
+  } catch (error) {
+    console.error("Error capturando orden PayPal:", error.response?.data || error.message);
+    throw error;
+  }
 };
 
 export const verifyWebhookSignature = async (req) => {
