@@ -49,30 +49,40 @@ export const crearOrdenPaypal = async (req, res) => {
     }
 
     const boletoId = matchRows[0].id;
+    console.log("Paso 1: Boleto encontrado, ID:", boletoId);
 
+    console.log("Paso 2: Creando orden PayPal con monto:", monto);
     const orden = await crearOrden(monto);
+    console.log("Paso 2 completado: Orden creada, ID:", orden.id);
 
+    console.log("Paso 3: Registrando pago en BD con rifa_id:", rifa_id);
     const pagoId = await crearPago({
       paypalOrderId: orden.id,
       rifa_id,
       monto
     });
+    console.log("Paso 3 completado: Pago registrado, ID:", pagoId);
 
+    console.log("Paso 4: Reservando boleto");
     await reservarBoletos(pagoId, [boletoId]);
+    console.log("Paso 4 completado: Boleto reservado");
+
     res.json({
       orderId: orden.id,
       approveUrl: orden.links.find(l => l.rel === "approve")?.href
     });
 
   } catch (error) {
-    console.error("Error en crearOrdenPaypal:", {
+    console.error("✗ Error en crearOrdenPaypal:", {
       message: error.message,
       response: error.response?.data,
-      stack: error.stack
+      stack: error.stack,
+      code: error.code
     });
     res.status(500).json({ 
       error: "Error al crear orden PayPal",
-      details: error.response?.data?.message || error.message 
+      details: error.response?.data?.message || error.message,
+      type: error.code || "UNKNOWN"
     });
   }
 };
