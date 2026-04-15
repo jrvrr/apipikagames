@@ -65,11 +65,10 @@ export const eliminarUsuario = async (id) => {
     );
     const pagoIds = boletosConPagos.map(p => p.pago_id);
 
-    // 1. Eliminar de la tabla ganadores (asociados al usuario directamente o por sus boletos)
+    // 1. Eliminar de la tabla ganadores (asociados al usuario por sus boletos)
     await client.query(`
       DELETE FROM ganadores 
-      WHERE usuario_id = $1 
-         OR boleto_id IN (SELECT id FROM boletos WHERE user_id = $1)
+      WHERE boleto_id IN (SELECT id FROM boletos WHERE user_id = $1)
     `, [id]);
     
     // 2. Liberar boletos asociados (IMPORTANTE: Limpiar pago_id aquí primero)
