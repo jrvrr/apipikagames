@@ -96,6 +96,7 @@ export const liberarBoletos = async (paypalOrderId) => {
   await pool.query(`
     UPDATE boletos
     SET estado = 'LIBRE',
+        user_id = NULL,
         pago_id = NULL,
         reservado_at = NULL
     WHERE pago_id = (

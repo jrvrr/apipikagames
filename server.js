@@ -42,12 +42,15 @@ setInterval(async () => {
   try {
     const result = await pool.query(`
       UPDATE boletos 
-      SET estado = 'LIBRE', pago_id = NULL, reservado_at = NULL 
+      SET estado = 'LIBRE', user_id = NULL, pago_id = NULL, reservado_at = NULL 
       WHERE estado = 'RESERVADO' 
-      AND reservado_at < NOW() - INTERVAL '4 minutes'
+      AND (
+        (pago_id IS NULL AND reservado_at < NOW() - INTERVAL '4 hours') OR 
+        (pago_id IS NOT NULL AND reservado_at < NOW() - INTERVAL '15 minutes')
+      )
     `);
     if (result.rowCount > 0) {
-      console.log(`⏱️ Liberados ${result.rowCount} boletos reservados que expiraron pasados 4 minutos.`);
+      console.log(`⏱️ Liberados ${result.rowCount} boletos reservados que expiraron.`);
     }
   } catch (error) {
     console.error("Error al liberar boletos auto-vencidos:", error.message);
