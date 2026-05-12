@@ -119,7 +119,7 @@ export const listarRifas = async (req, res) => {
     res.json({ success: true, rifas: rows });
   } catch (error) {
     console.error("❌ Error al obtener rifas:", error);
-    res.status(500).json({ success: false, error: "Error al obtener rifas" });
+    res.status(500).json({ success: false, error: "Error al obtener rifas", detail: error.message, code: error.code });
   }
 };
 
