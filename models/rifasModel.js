@@ -58,7 +58,7 @@ export const createRifaConPremiosYBoletos = async ({
 
     // 3️⃣ Generar boletos
     await client.query(
-      `INSERT INTO boletos (numero, rifa_id, creado_at)
+      `INSERT INTO boletos (numero, rifa_id, created_at)
        SELECT gs, $2, NOW()
        FROM generate_series(1, $1) AS gs`,
       [cantidad_boletos, rifa.id]
