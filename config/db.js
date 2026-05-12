@@ -13,6 +13,9 @@ const pool = new Pool({
   ssl: {
     rejectUnauthorized: false,
   },
+  max: 5,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 20000,
 });
 
 export default pool;
