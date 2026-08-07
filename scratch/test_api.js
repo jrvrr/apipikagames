@@ -1,6 +1,6 @@
 import https from 'https';
 
-const url = 'https://apipikagames.vercel.app/rifas';
+const url = 'https://apipikagames.vercel.app/';
 
 https.get(url, (res) => {
   let data = '';
