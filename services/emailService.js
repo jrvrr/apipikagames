@@ -25,17 +25,33 @@ export const enviarCorreoRecuperacion = async (correo, token) => {
     to: correo,
     subject: 'Recuperación de Contraseña - PikaGames',
     html: `
-      <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
-        <h2 style="color: #ff6b6b;">PikaGames - Recuperación de contraseña</h2>
-        <p>Has solicitado restablecer tu contraseña.</p>
-        <p>Haz clic en el siguiente enlace para crear una nueva contraseña:</p>
-        <a href="${resetLink}" style="display: inline-block; padding: 10px 20px; background-color: #ff6b6b; color: #fff; text-decoration: none; border-radius: 5px; margin: 10px 0;">
-          Restablecer Contraseña
-        </a>
-        <p>Este enlace expirará en 1 hora.</p>
-        <p>Si no solicitaste este cambio, puedes ignorar este correo.</p>
-        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-        <p style="font-size: 12px; color: #999;">El equipo de PikaGames</p>
+      <div style="font-family: 'Arial Black', Impact, sans-serif; padding: 40px 20px; background-color: #f5f5f5; text-align: center;">
+        <div style="max-width: 500px; margin: 0 auto; background-color: #ffffff; border: 4px solid #000000; border-radius: 16px; box-shadow: 6px 6px 0px #000000; padding: 30px; text-align: center;">
+          <h2 style="color: #222222; font-size: 26px; text-transform: uppercase; margin-top: 0; letter-spacing: -1px;">
+            PIKA<span style="color: #E60012;">GAMES</span>
+          </h2>
+          <h3 style="color: #222222; font-size: 20px; text-transform: uppercase; margin-top: -10px; margin-bottom: 25px;">
+            RECUPERAR CONTRASEÑA
+          </h3>
+          
+          <p style="color: #222222; font-family: Arial, sans-serif; font-size: 16px; font-weight: bold; margin-bottom: 30px;">
+            ¿Olvidaste tu contraseña? No te preocupes, ¡puedes crear una nueva dando clic abajo!
+          </p>
+          
+          <a href="${resetLink}" style="display: inline-block; padding: 15px 30px; background-color: #FFCC00; color: #222222; text-decoration: none; font-size: 16px; font-weight: 900; text-transform: uppercase; border: 3px solid #000000; border-radius: 50px; box-shadow: 4px 4px 0px #000000; letter-spacing: 1px;">
+            NUEVA CONTRASEÑA
+          </a>
+          
+          <p style="color: #555555; font-family: Arial, sans-serif; font-size: 13px; font-weight: bold; margin-top: 35px;">
+            Este enlace expirará en 1 hora. Si no solicitaste este cambio, simplemente ignora este correo.
+          </p>
+          
+          <hr style="border: none; border-top: 3px solid #000000; margin: 25px 0;" />
+          
+          <p style="color: #222222; font-size: 14px; margin: 0; text-transform: uppercase; font-weight: 900;">
+            ⚡ EL EQUIPO DE PIKAGAMES ⚡
+          </p>
+        </div>
       </div>
     `,
   };
