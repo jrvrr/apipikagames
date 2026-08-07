@@ -1,17 +1,24 @@
 import nodemailer from 'nodemailer';
 
-// Configuración del transporter (servidor de correo)
-const transporter = nodemailer.createTransport({
-  service: 'gmail', // o el servicio que vayas a usar, como sendgrid, etc.
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS, // Contraseña de aplicación si usas Gmail
-  },
-});
-
 export const enviarCorreoRecuperacion = async (correo, token) => {
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:4200';
   const resetLink = `${frontendUrl}/reset-password?token=${token}`;
+
+  // Si no hay credenciales, simular envío (útil para desarrollo)
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    console.warn("⚠️ EMAIL_USER o EMAIL_PASS no configurados en .env");
+    console.warn(`[SIMULACIÓN] Correo enviado a ${correo} con enlace: ${resetLink}`);
+    return true; 
+  }
+
+  // Configuración del transporter (servidor de correo)
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS,
+    },
+  });
 
   const mailOptions = {
     from: `"PikaGames" <${process.env.EMAIL_USER}>`,
