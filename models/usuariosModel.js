@@ -118,3 +118,33 @@ export const actualizarUsuario = async (id, { nombre, correo, es_admin, password
   const { rows } = await pool.query(query, values);
   return rows[0] || null;
 };
+
+export const guardarTokenRecuperacion = async (correo, token, expiracion) => {
+  const query = `
+    UPDATE users
+    SET reset_token = $1, reset_token_expires = $2
+    WHERE correo = $3
+    RETURNING id;
+  `;
+  const { rows } = await pool.query(query, [token, expiracion, correo]);
+  return rows[0] || null;
+};
+
+export const buscarUsuarioPorToken = async (token) => {
+  const query = `
+    SELECT id, correo
+    FROM users
+    WHERE reset_token = $1 AND reset_token_expires > NOW()
+  `;
+  const { rows } = await pool.query(query, [token]);
+  return rows[0] || null;
+};
+
+export const limpiarTokenRecuperacion = async (id) => {
+  const query = `
+    UPDATE users
+    SET reset_token = NULL, reset_token_expires = NULL
+    WHERE id = $1;
+  `;
+  await pool.query(query, [id]);
+};

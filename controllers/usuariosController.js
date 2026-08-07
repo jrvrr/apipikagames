@@ -5,8 +5,13 @@ import {
   listarUsuarios as modelListar, 
   buscarUsuarioPorId, 
   eliminarUsuario as modelEliminar,
-  actualizarUsuario as modelActualizar
+  actualizarUsuario as modelActualizar,
+  guardarTokenRecuperacion,
+  buscarUsuarioPorToken,
+  limpiarTokenRecuperacion
 } from "../models/usuariosModel.js";
+import crypto from "crypto";
+import { enviarCorreoRecuperacion } from "../services/emailService.js";
 
 /* registro */
 export const registrarUsuario = async (req, res) => {
@@ -225,5 +230,65 @@ export const obtenerUsuario = async (req, res) => {
   } catch (error) {
     console.error("Error en obtenerUsuario:", error);
     res.status(500).json({ success: false, error: "Error interno al obtener usuario" });
+  }
+};
+
+/* Olvidé mi contraseña */
+export const forgotPassword = async (req, res) => {
+  const { correo } = req.body;
+  if (!correo) {
+    return res.status(400).json({ success: false, error: "Correo es requerido" });
+  }
+
+  try {
+    const usuario = await buscarUsuarioPorCorreo(correo);
+    if (!usuario) {
+      // Retornar éxito igual para no revelar qué correos existen
+      return res.json({ success: true, mensaje: "Si el correo existe, recibirás un enlace." });
+    }
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiracion = new Date(Date.now() + 3600000); // 1 hora
+    
+    await guardarTokenRecuperacion(correo, token, expiracion);
+    
+    const enviado = await enviarCorreoRecuperacion(correo, token);
+    
+    if (!enviado) {
+      return res.status(500).json({ success: false, error: "Error al enviar el correo" });
+    }
+    
+    res.json({ success: true, mensaje: "Si el correo existe, recibirás un enlace." });
+  } catch (error) {
+    console.error("Error en forgotPassword:", error);
+    res.status(500).json({ success: false, error: "Error interno" });
+  }
+};
+
+/* Restablecer contraseña */
+export const resetPassword = async (req, res) => {
+  const { token, password } = req.body;
+  if (!token || !password) {
+    return res.status(400).json({ success: false, error: "Token y contraseña son requeridos" });
+  }
+
+  try {
+    const usuario = await buscarUsuarioPorToken(token);
+    if (!usuario) {
+      return res.status(400).json({ success: false, error: "El token es inválido o ha expirado" });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    
+    // Actualizar contraseña
+    await modelActualizar(usuario.id, { password: passwordHash });
+    
+    // Limpiar token
+    await limpiarTokenRecuperacion(usuario.id);
+    
+    res.json({ success: true, mensaje: "Contraseña actualizada exitosamente" });
+  } catch (error) {
+    console.error("Error en resetPassword:", error);
+    res.status(500).json({ success: false, error: "Error interno" });
   }
 };
