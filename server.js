@@ -13,6 +13,7 @@ import usuariosRoutes from "./routes/usuariosRoutes.js";
 import premiosRoutes from "./routes/premiosRoutes.js";
 import ganadoresRoutes from "./routes/ganadoresRoutes.js";
 import paypalRoutes from "./routes/paypalRoutes.js";
+import comentariosRoutes from "./routes/comentariosRoutes.js";
 
 const app = express();
 app.use(cors());
@@ -25,9 +26,10 @@ app.use("/usuarios", usuariosRoutes);
 app.use("/premios", premiosRoutes);
 app.use("/ganadores", ganadoresRoutes);
 app.use("/paypal", paypalRoutes);
+app.use("/comentarios", comentariosRoutes);
 
 app.get("/", (req, res) => {
-  res.send("API funcionando correctamente ✅");
+  res.send("API funcionando correctamente 🚀.");
 });
 
 
@@ -50,7 +52,7 @@ setInterval(async () => {
       )
     `);
     if (result.rowCount > 0) {
-      console.log(`⏱️ Liberados ${result.rowCount} boletos reservados que expiraron.`);
+      console.log(`⏰ Liberados ${result.rowCount} boletos reservados que expiraron.`);
     }
   } catch (error) {
     console.error("Error al liberar boletos auto-vencidos:", error.message);

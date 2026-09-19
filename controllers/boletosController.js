@@ -210,3 +210,56 @@ export const apartar = async (req, res) => {
     client.release();
   }
 };
+
+export const generarAzar = async (req, res) => {
+  const { rifa_id } = req.params;
+  const cantidad = parseInt(req.body.cantidad) || 3;
+
+  try {
+    const client = await pool.connect();
+    
+    // 1. Validar que la rifa exista y est activa
+    const { rows: rifas } = await client.query(
+      `SELECT estado FROM rifas WHERE id = $1`,
+      [rifa_id]
+    );
+
+    if (rifas.length === 0) throw new Error("Rifa no encontrada");
+    if (rifas[0].estado !== "activa") throw new Error("La rifa no est activa");
+
+    // 2. Obtener boletos libres al azar
+    const { rows: boletosLibres } = await client.query(
+      `
+      SELECT id, numero
+      FROM boletos
+      WHERE rifa_id = $1
+        AND user_id IS NULL
+        AND (estado = 'LIBRE' OR estado IS NULL)
+      ORDER BY RANDOM()
+      LIMIT $2
+      `,
+      [rifa_id, cantidad]
+    );
+
+    client.release();
+
+    if (boletosLibres.length < cantidad) {
+      return res.status(400).json({
+        success: false,
+        error: `Solo hay ${boletosLibres.length} boletos disponibles.`
+      });
+    }
+
+    res.json({
+      success: true,
+      boletos: boletosLibres.map(b => b.numero)
+    });
+
+  } catch (error) {
+    console.error("Error al generar boletos al azar:", error.message);
+    res.status(500).json({
+      success: false,
+      error: error.message || "Error al generar boletos al azar"
+    });
+  }
+};
