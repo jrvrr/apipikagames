@@ -1,0 +1,47 @@
+⚠️ No se pudo preparar el esquema de Sorteos Express: (ENOTFOUND) tenant/user postgres.mqxoywyqeiqwwutiyyao not found
+ Error conectando: (ENOTFOUND) tenant/user postgres.mqxoywyqeiqwwutiyyao not found
+Error listando sorteos express públicos: error: (ENOTFOUND) tenant/user postgres.mqxoywyqeiqwwutiyyao not found
+    at D:\pikagames\backend\backend\node_modules\pg-pool\index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async runSchema (file:///D:/pikagames/backend/backend/models/sorteosExpressModel.js:21:3)
+    at async listarSorteosExpressPublicos (file:///D:/pikagames/backend/backend/controllers/sorteosExpressController.js:503:5) {
+  length: 84,
+  severity: 'FATAL',
+  code: 'XX000',
+  detail: undefined,
+  hint: undefined,
+  position: undefined,
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+  constraint: undefined,
+  file: undefined,
+  line: undefined,
+  routine: undefined
+}
+❌ Error al obtener rifas: error: (ENOTFOUND) tenant/user postgres.mqxoywyqeiqwwutiyyao not found
+    at D:\pikagames\backend\backend\node_modules\pg-pool\index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async listarRifas (file:///D:/pikagames/backend/backend/controllers/rifasController.js:93:22) {
+  length: 84,
+  severity: 'FATAL',
+  code: 'XX000',
+  detail: undefined,
+  hint: undefined,
+  position: undefined,
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+  constraint: undefined,
+  file: undefined,
+  line: undefined,
+  routine: undefined
+}

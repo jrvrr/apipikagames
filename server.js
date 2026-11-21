@@ -14,6 +14,8 @@ import premiosRoutes from "./routes/premiosRoutes.js";
 import ganadoresRoutes from "./routes/ganadoresRoutes.js";
 import paypalRoutes from "./routes/paypalRoutes.js";
 import comentariosRoutes from "./routes/comentariosRoutes.js";
+import sorteosExpressRoutes from "./routes/sorteosExpressRoutes.js";
+import { ensureSorteosExpressSchema } from "./models/sorteosExpressModel.js";
 
 const app = express();
 app.use(cors());
@@ -27,6 +29,7 @@ app.use("/premios", premiosRoutes);
 app.use("/ganadores", ganadoresRoutes);
 app.use("/paypal", paypalRoutes);
 app.use("/comentarios", comentariosRoutes);
+app.use("/sorteos-express", sorteosExpressRoutes);
 
 app.get("/", (req, res) => {
   res.send("API funcionando correctamente 🚀.");
@@ -38,6 +41,11 @@ pool.query("ALTER TABLE rifas ADD COLUMN IF NOT EXISTS precio DECIMAL(10,2) DEFA
   .then(() => pool.query("SELECT NOW()"))
   .then(res => console.log(" Conexión a Supabase OK:", res.rows[0]))
   .catch(err => console.error(" Error conectando:", err.message));
+
+// Esquema de Sorteos Express (se crea solo si no existe)
+ensureSorteosExpressSchema().catch((error) =>
+  console.error("⚠️ No se pudo preparar el esquema de Sorteos Express:", error.message)
+);
 
 // Liberador Automático de Boletos Pendientes
 setInterval(async () => {
