@@ -449,6 +449,90 @@ export const consultarPreview = async (req, res) => {
   }
 };
 
+export const compararPreviews = async (req, res) => {
+  const { fuenteIds, criterio_comparacion = "comentarios" } = req.body || {};
+  const ids = Array.isArray(fuenteIds) ? [...new Set(fuenteIds)] : [];
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (ids.length < 2 || ids.length > MAX_FUENTES || ids.some((id) => typeof id !== "string" || !uuidPattern.test(id))) {
+    return res.status(400).json({
+      success: false,
+      error: `Envía entre 2 y ${MAX_FUENTES} IDs de publicaciones válidos en fuenteIds.`
+    });
+  }
+
+  if (!["comentarios", "likes"].includes(criterio_comparacion)) {
+    return res.status(400).json({
+      success: false,
+      error: "criterio_comparacion debe ser 'comentarios' o 'likes'."
+    });
+  }
+
+  try {
+    await ensureSorteosExpressSchema();
+
+    const { rows } = await pool.query(
+      `SELECT ${FUENTE_COLUMNS},
+              jsonb_array_length(f.participantes) AS participantes_count,
+              f.participantes
+         FROM sorteos_express_fuentes f
+        WHERE f.id = ANY($1::uuid[])
+          AND f.sorteo_express_id IS NULL`,
+      [ids]
+    );
+
+    if (rows.length !== ids.length) {
+      return res.status(404).json({
+        success: false,
+        error: "Una o más publicaciones no existen o ya no están disponibles como preview."
+      });
+    }
+
+    const fuentesPorId = new Map(rows.map((row) => [row.id, row]));
+    const fuentes = await Promise.all(
+      ids.map(async (id) => {
+        const fuente = mapFuente(fuentesPorId.get(id));
+        return (await sincronizarFuente(fuente)) || fuente;
+      })
+    );
+    const pendientes = fuentes.some((fuente) => ["pendiente", "procesando"].includes(fuente.estado_extraccion));
+    const completas = fuentes.every((fuente) => fuente.estado_extraccion === "listo");
+    const finalizadasConError = !pendientes && fuentes.some((fuente) => fuente.estado_extraccion === "error");
+    let participantesEnComun = null;
+
+    if (completas) {
+      const porUsuario = new Map(
+        fuentes[0].participantes.map((participante) => [
+          participante.username.toLowerCase(),
+          { username: participante.username, nombre: participante.nombre }
+        ])
+      );
+      for (const fuente of fuentes.slice(1)) {
+        const usuarios = new Set(fuente.participantes.map((participante) => participante.username.toLowerCase()));
+        for (const username of porUsuario.keys()) {
+          if (!usuarios.has(username)) porUsuario.delete(username);
+        }
+      }
+      participantesEnComun = [...porUsuario.values()];
+    }
+
+    res.json({
+      success: true,
+      fuentes,
+      comparacion: {
+        estado: completas ? "listo" : finalizadasConError ? "error" : "procesando",
+        completa: completas,
+        criterio_comparacion,
+        fuente_ganadora_id: completas ? calcularGanadora(fuentes, criterio_comparacion) : null,
+        participantes_en_comun: participantesEnComun
+      }
+    });
+  } catch (error) {
+    console.error("Error comparando previews:", error);
+    res.status(500).json({ success: false, error: "No se pudieron comparar las publicaciones." });
+  }
+};
+
 /* ================================================================== */
 /* CRUD del sorteo express                                             */
 /* ================================================================== */

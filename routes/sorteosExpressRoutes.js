@@ -3,6 +3,7 @@ import {
   actualizarFuente,
   actualizarPreview,
   agregarFuente,
+  compararPreviews,
   consultarFuente,
   consultarPreview,
   crearSorteoExpress,
@@ -29,6 +30,7 @@ router.post("/:id/participar", participarSorteoExpress);
 
 /* Previews del asistente (sin crear el sorteo todavía) */
 router.post("/preview", previewFuentes);
+router.post("/preview/comparar", compararPreviews);
 router.get("/preview/:fuenteId", consultarPreview);
 router.put("/preview/:fuenteId", actualizarPreview);
 router.post("/preview/:fuenteId/likes", obtenerLikesPreview);
