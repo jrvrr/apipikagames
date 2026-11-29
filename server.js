@@ -15,7 +15,10 @@ import ganadoresRoutes from "./routes/ganadoresRoutes.js";
 import paypalRoutes from "./routes/paypalRoutes.js";
 import comentariosRoutes from "./routes/comentariosRoutes.js";
 import sorteosExpressRoutes from "./routes/sorteosExpressRoutes.js";
-import { ensureSorteosExpressSchema } from "./models/sorteosExpressModel.js";
+import {
+  ensureSorteosExpressSchema,
+  limpiarSorteosExpirados
+} from "./models/sorteosExpressModel.js";
 
 const app = express();
 app.use(cors());
@@ -62,8 +65,13 @@ setInterval(async () => {
     if (result.rowCount > 0) {
       console.log(`⏰ Liberados ${result.rowCount} boletos reservados que expiraron.`);
     }
+
+    const sorteosExpirados = await limpiarSorteosExpirados();
+    if (sorteosExpirados > 0) {
+      console.log(`🧹 Eliminados ${sorteosExpirados} sorteos express expirados.`);
+    }
   } catch (error) {
-    console.error("Error al liberar boletos auto-vencidos:", error.message);
+    console.error("Error en la limpieza automática:", error.message);
   }
 }, 60000); // 1 minuto
 

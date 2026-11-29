@@ -31,6 +31,8 @@ async function runSchema() {
       modo_participacion VARCHAR(20) NOT NULL DEFAULT 'union',
       incluir_participaciones BOOLEAN NOT NULL DEFAULT FALSE,
       programado_para TIMESTAMPTZ,
+      participantes_manuales JSONB NOT NULL DEFAULT '[]'::jsonb,
+      expira_en TIMESTAMPTZ,
       seed VARCHAR(80),
       ganadores JSONB NOT NULL DEFAULT '[]'::jsonb,
       admin_id UUID,
@@ -79,6 +81,8 @@ async function runSchema() {
     ALTER TABLE sorteos_express
       ADD COLUMN IF NOT EXISTS incluir_participaciones BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS premios JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS participantes_manuales JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS expira_en TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS seed VARCHAR(80),
       ADD COLUMN IF NOT EXISTS ganadores JSONB NOT NULL DEFAULT '[]'::jsonb;
   `);
@@ -94,11 +98,26 @@ async function runSchema() {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_sorteos_express_estado
       ON sorteos_express (estado, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sorteos_express_expira_en
+      ON sorteos_express (expira_en)
+      WHERE expira_en IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_sorteos_express_fuentes_sorteo
       ON sorteos_express_fuentes (sorteo_express_id);
   `);
 
+  await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_cron;`);
+  await pool.query(`
+    SELECT cron.schedule(
+      'delete-expired-sorteos-express',
+      '* * * * *',
+      $$DELETE FROM public.sorteos_express
+         WHERE expira_en IS NOT NULL
+           AND expira_en <= NOW()$$
+    );
+  `);
+
   console.log("✅ Esquema de Sorteos Express listo");
+  console.log("✅ Limpieza de sorteos express programada cada minuto");
 }
 
 /** Pasa a 'activo' los sorteos programados cuya fecha ya llegó. */
@@ -119,4 +138,13 @@ export async function limpiarPreviewsAntiguas() {
      WHERE sorteo_express_id IS NULL
        AND created_at < NOW() - INTERVAL '2 days'
   `);
+}
+
+export async function limpiarSorteosExpirados() {
+  const { rowCount } = await pool.query(`
+    DELETE FROM sorteos_express
+     WHERE expira_en IS NOT NULL
+       AND expira_en <= NOW()
+  `);
+  return rowCount || 0;
 }

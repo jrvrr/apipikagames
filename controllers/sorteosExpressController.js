@@ -108,6 +108,32 @@ const normalizarPremios = (premios, cantidadGanadores, premioTitulo) => {
   return lista;
 };
 
+const normalizarParticipantesManuales = (participantes) => {
+  if (!Array.isArray(participantes)) return [];
+
+  return dedupeParticipants(
+    participantes
+      .map((participante) => {
+        const entrada = typeof participante === "string"
+          ? participante
+          : participante?.nombre || participante?.username || "";
+        const nombre = String(entrada).trim().replace(/^@/, "").slice(0, 120);
+        if (!nombre) return null;
+
+        return {
+          username: nombre,
+          nombre,
+          texto: "",
+          likes: 0,
+          fecha: null,
+          avatar: null,
+          plataforma: "manual"
+        };
+      })
+      .filter(Boolean)
+  );
+};
+
 const fraseExtraccion = (estado) => {
   switch (estado) {
     case "procesando":
@@ -156,14 +182,20 @@ async function obtenerSorteoDetalle(id, { withParticipantes = true } = {}) {
     `SELECT COUNT(*)::int AS total FROM sorteos_express_participaciones WHERE sorteo_express_id = $1`,
     [id]
   );
+  const participantesManuales = normalizarParticipantesManuales(
+    parseJson(sorteo.participantes_manuales, [])
+  );
 
   return {
     ...sorteo,
     premios: parseJson(sorteo.premios, []),
+    participantes_manuales: participantesManuales,
     ganadores: parseJson(sorteo.ganadores, []),
     fuentes,
     fuente_ganadora_id: fuenteGanadoraId,
-    participantes_total: fuentes.reduce((acc, f) => acc + f.participantes_count, 0),
+    lista_cerrada: participantesManuales.length > 0,
+    participantes_total: fuentes.reduce((acc, f) => acc + f.participantes_count, 0) +
+      participantesManuales.length,
     participaciones_web: participaciones[0]?.total || 0
   };
 }
@@ -547,7 +579,9 @@ export const listarSorteosExpress = async (req, res) => {
              s.premios, s.criterio_comparacion, s.modo_participacion, s.incluir_participaciones,
              s.programado_para, s.ganadores, s.created_at, s.updated_at,
              COALESCE(f.total_fuentes, 0)::int AS total_fuentes,
-             COALESCE(f.participantes_total, 0)::int AS participantes_total,
+             COALESCE(f.participantes_total, 0)::int +
+               COALESCE(jsonb_array_length(s.participantes_manuales), 0)::int AS participantes_total,
+             COALESCE(jsonb_array_length(s.participantes_manuales), 0) > 0 AS lista_cerrada,
              COALESCE(f.comentarios_total, 0)::int AS comentarios_total,
              COALESCE(p.total_participaciones, 0)::int AS participaciones_web
         FROM sorteos_express s
@@ -592,7 +626,9 @@ export const listarSorteosExpressPublicos = async (req, res) => {
              s.criterio_comparacion, s.programado_para, s.ganadores, s.created_at,
              COALESCE(f.total_fuentes, 0)::int AS total_fuentes,
              COALESCE(f.comentarios_total, 0)::int AS comentarios_total,
-             COALESCE(f.participantes_total, 0)::int AS participantes_total,
+             COALESCE(f.participantes_total, 0)::int +
+               COALESCE(jsonb_array_length(s.participantes_manuales), 0)::int AS participantes_total,
+             COALESCE(jsonb_array_length(s.participantes_manuales), 0) > 0 AS lista_cerrada,
              COALESCE(p.total_participaciones, 0)::int AS participaciones_web
         FROM sorteos_express s
         LEFT JOIN (
@@ -678,6 +714,7 @@ export const crearSorteoExpress = async (req, res) => {
     modo_participacion = "union",
     incluir_participaciones = false,
     programado_para = null,
+    participantes_manuales = [],
     fuente_ids = [],
     urls = [],
     admin_id = null
@@ -691,6 +728,22 @@ export const crearSorteoExpress = async (req, res) => {
   const criterio = criterio_comparacion === "likes" ? "likes" : "comentarios";
   const modo = modo_participacion === "ganadora" ? "ganadora" : "union";
   const premiosFinal = normalizarPremios(premios, ganadoresCantidad, premio_titulo);
+  const participantesManuales = normalizarParticipantesManuales(participantes_manuales);
+  if (participantesManuales.length && ganadoresCantidad > participantesManuales.length) {
+    return res.status(400).json({
+      success: false,
+      error: "No puede haber más ganadores que participantes."
+    });
+  }
+
+  const tieneFuentes = (Array.isArray(fuente_ids) && fuente_ids.length > 0) ||
+    (Array.isArray(urls) && urls.some((url) => normalizeUrl(url)));
+  if (!participantesManuales.length && !tieneFuentes) {
+    return res.status(400).json({
+      success: false,
+      error: "Ingresa participantes o agrega al menos una publicación."
+    });
+  }
 
   let fechaProgramada = null;
   if (programado_para) {
@@ -702,6 +755,9 @@ export const crearSorteoExpress = async (req, res) => {
   }
 
   const estado = fechaProgramada && new Date(fechaProgramada).getTime() > Date.now() ? "programado" : "activo";
+  const expiraEn = participantesManuales.length
+    ? new Date(new Date(fechaProgramada || Date.now()).getTime() + 24 * 60 * 60 * 1000).toISOString()
+    : null;
 
   try {
     await ensureSorteosExpressSchema();
@@ -709,8 +765,9 @@ export const crearSorteoExpress = async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO sorteos_express
         (titulo, descripcion, estado, cantidad_ganadores, premios, criterio_comparacion,
-         modo_participacion, incluir_participaciones, programado_para, admin_id)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)
+         modo_participacion, incluir_participaciones, programado_para, admin_id,
+         participantes_manuales, expira_en)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11::jsonb, $12)
        RETURNING *`,
       [
         String(titulo).trim().slice(0, 200),
@@ -722,7 +779,9 @@ export const crearSorteoExpress = async (req, res) => {
         modo,
         Boolean(incluir_participaciones),
         fechaProgramada,
-        admin_id || null
+        admin_id || null,
+        JSON.stringify(participantesManuales),
+        expiraEn
       ]
     );
 
@@ -782,7 +841,8 @@ export const editarSorteoExpress = async (req, res) => {
     criterio_comparacion,
     modo_participacion,
     incluir_participaciones,
-    programado_para
+    programado_para,
+    participantes_manuales
   } = req.body || {};
 
   try {
@@ -815,6 +875,22 @@ export const editarSorteoExpress = async (req, res) => {
       }
     }
 
+    const participantesManuales = participantes_manuales === undefined
+      ? normalizarParticipantesManuales(parseJson(actual.participantes_manuales, []))
+      : normalizarParticipantesManuales(participantes_manuales);
+    if (participantesManuales.length && ganadoresCantidad > participantesManuales.length) {
+      return res.status(400).json({
+        success: false,
+        error: "No puede haber más ganadores que participantes."
+      });
+    }
+    const fechaBaseExpiracion = fechaProgramada || new Date();
+    const expiraEn = participantesManuales.length
+      ? (participantes_manuales !== undefined || programado_para !== undefined
+        ? new Date(new Date(fechaBaseExpiracion).getTime() + 24 * 60 * 60 * 1000).toISOString()
+        : actual.expira_en)
+      : null;
+
     let estado = actual.estado;
     if (!["finalizado", "cerrado"].includes(actual.estado) && programado_para !== undefined) {
       estado = fechaProgramada && new Date(fechaProgramada).getTime() > Date.now() ? "programado" : "activo";
@@ -831,6 +907,8 @@ export const editarSorteoExpress = async (req, res) => {
               incluir_participaciones = COALESCE($8, incluir_participaciones),
               programado_para = $9,
               estado = $10,
+              participantes_manuales = $11::jsonb,
+              expira_en = $12,
               updated_at = NOW()
         WHERE id = $1
         RETURNING *`,
@@ -844,7 +922,9 @@ export const editarSorteoExpress = async (req, res) => {
         modo_participacion === "ganadora" ? "ganadora" : modo_participacion === "union" ? "union" : null,
         incluir_participaciones === undefined ? null : Boolean(incluir_participaciones),
         fechaProgramada,
-        estado
+        estado,
+        JSON.stringify(participantesManuales),
+        expiraEn
       ]
     );
 
@@ -1217,20 +1297,25 @@ export const obtenerGanadores = async (req, res) => {
       });
     }
 
+    const participantesManuales = sorteo.participantes_manuales || [];
     const fuentesValidas = (sorteo.fuentes || []).filter(
       (f) => f.plataforma !== "otro" && Array.isArray(f.participantes) && f.participantes.length > 0
     );
 
-    if (!fuentesValidas.length) {
+    if (!fuentesValidas.length && !participantesManuales.length) {
       return res.status(400).json({
         success: false,
-        error: "No hay comentarios importados. Analiza las publicaciones o importa los comentarios manualmente."
+        error: "No hay participantes para realizar el sorteo."
       });
     }
 
-    let poolParticipantes = [];
+    let poolParticipantes = participantesManuales.map((participante) => ({
+      ...participante,
+      fuente_id: null,
+      fuente_url: "Lista manual"
+    }));
 
-    if (sorteo.modo_participacion === "ganadora") {
+    if (fuentesValidas.length && sorteo.modo_participacion === "ganadora") {
       const ganadoraId = calcularGanadora(fuentesValidas, sorteo.criterio_comparacion);
       const ganadora = fuentesValidas.find((f) => f.id === ganadoraId) || fuentesValidas[0];
       poolParticipantes = ganadora.participantes.map((p) => ({
@@ -1246,7 +1331,7 @@ export const obtenerGanadores = async (req, res) => {
       }
     }
 
-    if (sorteo.incluir_participaciones) {
+    if (sorteo.incluir_participaciones && !sorteo.lista_cerrada) {
       const { rows: web } = await pool.query(
         `SELECT username, nombre, correo FROM sorteos_express_participaciones WHERE sorteo_express_id = $1`,
         [id]
@@ -1391,11 +1476,19 @@ export const participarSorteoExpress = async (req, res) => {
     await ensureSorteosExpressSchema();
 
     const { rows } = await pool.query(
-      `SELECT id, estado, programado_para FROM sorteos_express WHERE id = $1`,
+      `SELECT id, estado, programado_para,
+              COALESCE(jsonb_array_length(participantes_manuales), 0) AS participantes_manuales_total
+         FROM sorteos_express WHERE id = $1`,
       [id]
     );
     const sorteo = rows[0];
     if (!sorteo) return res.status(404).json({ success: false, error: "Sorteo no encontrado." });
+    if (Number(sorteo.participantes_manuales_total) > 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Este sorteo tiene una lista de participantes cerrada."
+      });
+    }
     if (["cerrado", "finalizado"].includes(sorteo.estado)) {
       return res.status(400).json({ success: false, error: "Este sorteo ya está cerrado." });
     }

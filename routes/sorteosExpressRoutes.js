@@ -21,8 +21,29 @@ import {
   previewFuentes,
   reiniciarGanadores
 } from "../controllers/sorteosExpressController.js";
+import {
+  ensureSorteosExpressSchema,
+  limpiarSorteosExpirados
+} from "../models/sorteosExpressModel.js";
 
 const router = express.Router();
+
+router.use(async (req, res, next) => {
+  try {
+    await ensureSorteosExpressSchema();
+    const eliminados = await limpiarSorteosExpirados();
+    if (eliminados > 0) {
+      console.log(`🧹 Eliminados ${eliminados} sorteos express expirados.`);
+    }
+    next();
+  } catch (error) {
+    console.error("Error limpiando sorteos express expirados:", error);
+    res.status(500).json({
+      success: false,
+      error: "No se pudieron revisar los sorteos expirados."
+    });
+  }
+});
 
 /* Público */
 router.get("/publicos", listarSorteosExpressPublicos);
