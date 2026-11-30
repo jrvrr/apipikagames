@@ -52,6 +52,35 @@ ensureSorteosExpressSchema().catch((error) =>
   console.error("⚠️ No se pudo preparar el esquema de Sorteos Express:", error.message)
 );
 
+app.get("/cron/sorteos-express", async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.get("authorization") !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ success: false, error: "No autorizado." });
+  }
+
+  try {
+    await ensureSorteosExpressSchema();
+    await activarSorteosProgramados();
+    const resultado = await procesarSorteosVencidos();
+
+    if (resultado.fallidos.length) {
+      return res.status(500).json({
+        success: false,
+        procesados: resultado.procesados,
+        fallidos: resultado.fallidos
+      });
+    }
+
+    res.json({ success: true, procesados: resultado.procesados });
+  } catch (error) {
+    console.error("Error procesando sorteos express programados:", error);
+    res.status(500).json({
+      success: false,
+      error: "No se pudieron procesar los sorteos programados."
+    });
+  }
+});
+
 // Liberador Automático de Boletos Pendientes
 setInterval(async () => {
   try {
@@ -73,13 +102,12 @@ setInterval(async () => {
       console.log(`🧹 Eliminados ${sorteosExpirados} sorteos express expirados.`);
     }
 
-    // Activar y sortear ganadores de sorteos express cuya fecha/hora ya llegó
     await activarSorteosProgramados();
     await procesarSorteosVencidos();
   } catch (error) {
     console.error("Error en la limpieza automática:", error.message);
   }
-}, 60000); // 1 minuto
+}, 60000);
 
 const PORT = process.env.PORT || 4000;
 if (process.env.NODE_ENV !== "production") {

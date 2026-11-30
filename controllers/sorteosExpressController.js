@@ -650,7 +650,7 @@ export const listarSorteosExpressPublicos = async (req, res) => {
        WHERE s.estado IN ('programado', 'activo', 'cerrado', 'finalizado')
        ORDER BY
          CASE s.estado WHEN 'activo' THEN 0 WHEN 'programado' THEN 1 WHEN 'cerrado' THEN 2 ELSE 3 END,
-         COALESCE(s.programado_para, s.created_at) ASC
+         COALESCE(s.programado_para, s.created_at) DESC
        LIMIT 60
     `);
 
@@ -860,6 +860,12 @@ export const editarSorteoExpress = async (req, res) => {
     const { rows: actuales } = await pool.query(`SELECT * FROM sorteos_express WHERE id = $1`, [id]);
     const actual = actuales[0];
     if (!actual) return res.status(404).json({ success: false, error: "Sorteo no encontrado" });
+    if (actual.estado === "finalizado" || parseJson(actual.ganadores, []).length > 0) {
+      return res.status(409).json({
+        success: false,
+        error: "La rifa ya finalizó y no se puede modificar."
+      });
+    }
 
     const ganadoresCantidad =
       cantidad_ganadores !== undefined
@@ -1291,7 +1297,7 @@ export const sortearGanadoresInterno = async (id, { seed = null, forzar = false 
   const sorteo = await obtenerSorteoDetalle(id, { withParticipantes: true });
   if (!sorteo) return { error: "Sorteo no encontrado." };
 
-  if (sorteo.estado === "finalizado" && !forzar && sorteo.ganadores?.length > 0) {
+  if (sorteo.estado === "finalizado" && sorteo.ganadores?.length > 0) {
     return { ganadores: sorteo.ganadores, seed: sorteo.seed, yaFinalizado: true, sorteo };
   }
 
@@ -1399,17 +1405,32 @@ export const sortearGanadoresInterno = async (id, { seed = null, forzar = false 
     });
   }
 
-  await pool.query(
+  const actualizacion = await pool.query(
     `UPDATE sorteos_express
         SET ganadores = $2::jsonb, seed = $3, estado = 'finalizado', updated_at = NOW()
-      WHERE id = $1`,
+      WHERE id = $1
+        AND (ganadores IS NULL OR ganadores = '[]'::jsonb OR jsonb_array_length(ganadores) = 0)`,
     [id, JSON.stringify(ganadores), semilla]
   );
+
+  if (!actualizacion.rowCount) {
+    const sorteoActualizado = await obtenerSorteoDetalle(id, { withParticipantes: false });
+    if (!sorteoActualizado) return { error: "Sorteo no encontrado." };
+    return {
+      ganadores: sorteoActualizado.ganadores,
+      seed: sorteoActualizado.seed,
+      yaFinalizado: true,
+      sorteo: sorteoActualizado
+    };
+  }
 
   return { ganadores, seed: semilla, poolParticipantes, fuentesValidas, sorteo };
 };
 
 export const procesarSorteosVencidos = async () => {
+  const fallidos = [];
+  let procesados = 0;
+
   try {
     const { rows } = await pool.query(`
       SELECT id FROM sorteos_express
@@ -1421,14 +1442,25 @@ export const procesarSorteosVencidos = async () => {
 
     for (const r of rows) {
       try {
-        await sortearGanadoresInterno(r.id);
+        const resultado = await sortearGanadoresInterno(r.id);
+        if (resultado.error) {
+          fallidos.push({ id: r.id, error: resultado.error });
+          console.error(`No se pudo sortear automáticamente el sorteo ${r.id}:`, resultado.error);
+        } else {
+          procesados += 1;
+        }
       } catch (e) {
+        const mensaje = e instanceof Error ? e.message : String(e);
+        fallidos.push({ id: r.id, error: mensaje });
         console.error(`Error sorteando ganadores automáticos para sorteo ${r.id}:`, e);
       }
     }
   } catch (err) {
     console.error("Error en procesarSorteosVencidos:", err);
+    throw err;
   }
+
+  return { procesados, fallidos };
 };
 
 export const obtenerGanadores = async (req, res) => {
@@ -1459,17 +1491,6 @@ export const obtenerGanadores = async (req, res) => {
     res.status(500).json({ success: false, error: "Error al elegir los ganadores." });
   }
 };
-      seed: semilla,
-      participantes_totales: poolParticipantes.length,
-      fuente_ganadora_id: calcularGanadora(fuentesValidas, sorteo.criterio_comparacion),
-      ganadores,
-      sorteo: await obtenerSorteoDetalle(id, { withParticipantes: false })
-    });
-  } catch (error) {
-    console.error("Error eligiendo ganadores express:", error);
-    res.status(500).json({ success: false, error: "Error al elegir los ganadores." });
-  }
-};
 
 export const reiniciarGanadores = async (req, res) => {
   const { id } = req.params;
@@ -1478,6 +1499,12 @@ export const reiniciarGanadores = async (req, res) => {
 
     const { rows } = await pool.query(`SELECT * FROM sorteos_express WHERE id = $1`, [id]);
     if (!rows[0]) return res.status(404).json({ success: false, error: "Sorteo no encontrado." });
+    if (rows[0].estado === "finalizado" || parseJson(rows[0].ganadores, []).length > 0) {
+      return res.status(409).json({
+        success: false,
+        error: "La rifa ya finalizó y sus ganadores no se pueden reiniciar."
+      });
+    }
 
     const estado =
       rows[0].programado_para && new Date(rows[0].programado_para).getTime() > Date.now()
