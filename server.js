@@ -17,8 +17,10 @@ import comentariosRoutes from "./routes/comentariosRoutes.js";
 import sorteosExpressRoutes from "./routes/sorteosExpressRoutes.js";
 import {
   ensureSorteosExpressSchema,
-  limpiarSorteosExpirados
+  limpiarSorteosExpirados,
+  activarSorteosProgramados
 } from "./models/sorteosExpressModel.js";
+import { procesarSorteosVencidos } from "./controllers/sorteosExpressController.js";
 
 const app = express();
 app.use(cors());
@@ -70,6 +72,10 @@ setInterval(async () => {
     if (sorteosExpirados > 0) {
       console.log(`🧹 Eliminados ${sorteosExpirados} sorteos express expirados.`);
     }
+
+    // Activar y sortear ganadores de sorteos express cuya fecha/hora ya llegó
+    await activarSorteosProgramados();
+    await procesarSorteosVencidos();
   } catch (error) {
     console.error("Error en la limpieza automática:", error.message);
   }

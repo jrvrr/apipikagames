@@ -573,6 +573,7 @@ export const listarSorteosExpress = async (req, res) => {
   try {
     await ensureSorteosExpressSchema();
     await activarSorteosProgramados();
+    await procesarSorteosVencidos();
 
     const { rows } = await pool.query(`
       SELECT s.id, s.titulo, s.descripcion, s.estado, s.plataforma, s.cantidad_ganadores,
@@ -620,6 +621,7 @@ export const listarSorteosExpressPublicos = async (req, res) => {
   try {
     await ensureSorteosExpressSchema();
     await activarSorteosProgramados();
+    await procesarSorteosVencidos();
 
     const { rows } = await pool.query(`
       SELECT s.id, s.titulo, s.descripcion, s.estado, s.cantidad_ganadores, s.premios,
@@ -692,6 +694,7 @@ export const obtenerSorteoExpress = async (req, res) => {
   try {
     await ensureSorteosExpressSchema();
     await activarSorteosProgramados();
+    await procesarSorteosVencidos();
 
     const sorteo = await obtenerSorteoDetalle(id, { withParticipantes: true });
     if (!sorteo) return res.status(404).json({ success: false, error: "Sorteo no encontrado" });
@@ -750,6 +753,12 @@ export const crearSorteoExpress = async (req, res) => {
     const fecha = new Date(programado_para);
     if (Number.isNaN(fecha.getTime())) {
       return res.status(400).json({ success: false, error: "La fecha de programación no es válida." });
+    }
+    if (fecha.getTime() <= Date.now()) {
+      return res.status(400).json({
+        success: false,
+        error: "La fecha de programación no puede ser en el pasado. Debe ser posterior a la fecha y hora actual."
+      });
     }
     fechaProgramada = fecha.toISOString();
   }
@@ -870,6 +879,12 @@ export const editarSorteoExpress = async (req, res) => {
         const fecha = new Date(programado_para);
         if (Number.isNaN(fecha.getTime())) {
           return res.status(400).json({ success: false, error: "La fecha de programación no es válida." });
+        }
+        if (!["finalizado", "cerrado"].includes(actual.estado) && fecha.getTime() <= Date.now()) {
+          return res.status(400).json({
+            success: false,
+            error: "La fecha de programación no puede ser en el pasado. Debe ser posterior a la fecha y hora actual."
+          });
         }
         fechaProgramada = fecha.toISOString();
       }
@@ -1272,127 +1287,91 @@ export const obtenerLikesPreview = async (req, res) => {
 const hashSeed = (seed, username) =>
   crypto.createHash("sha256").update(`${seed}|${String(username).toLowerCase()}`).digest("hex");
 
-export const obtenerGanadores = async (req, res) => {
-  const { id } = req.params;
-  const { seed, forzar = false } = req.body || {};
+export const sortearGanadoresInterno = async (id, { seed = null, forzar = false } = {}) => {
+  const sorteo = await obtenerSorteoDetalle(id, { withParticipantes: true });
+  if (!sorteo) return { error: "Sorteo no encontrado." };
 
-  try {
-    await ensureSorteosExpressSchema();
-    await activarSorteosProgramados();
+  if (sorteo.estado === "finalizado" && !forzar && sorteo.ganadores?.length > 0) {
+    return { ganadores: sorteo.ganadores, seed: sorteo.seed, yaFinalizado: true, sorteo };
+  }
 
-    const sorteo = await obtenerSorteoDetalle(id, { withParticipantes: true });
-    if (!sorteo) return res.status(404).json({ success: false, error: "Sorteo no encontrado." });
+  if (!forzar && sorteo.programado_para && new Date(sorteo.programado_para).getTime() > Date.now()) {
+    return { error: "El sorteo aún no llega a su fecha programada. Puedes forzar la selección si lo necesitas." };
+  }
 
-    if (sorteo.estado === "finalizado" && !forzar) {
-      return res.status(400).json({
-        success: false,
-        error: "Este sorteo ya tiene ganadores. Reinicia el sorteo para volver a sortear."
-      });
-    }
+  const participantesManuales = sorteo.participantes_manuales || [];
+  const fuentesValidas = (sorteo.fuentes || []).filter(
+    (f) => f.plataforma !== "otro" && Array.isArray(f.participantes) && f.participantes.length > 0
+  );
 
-    if (!forzar && sorteo.programado_para && new Date(sorteo.programado_para).getTime() > Date.now()) {
-      return res.status(400).json({
-        success: false,
-        error: "El sorteo aún no llega a su fecha programada. Puedes forzar la selección si lo necesitas."
-      });
-    }
+  if (!fuentesValidas.length && !participantesManuales.length) {
+    return { error: "No hay participantes para realizar el sorteo." };
+  }
 
-    const participantesManuales = sorteo.participantes_manuales || [];
-    const fuentesValidas = (sorteo.fuentes || []).filter(
-      (f) => f.plataforma !== "otro" && Array.isArray(f.participantes) && f.participantes.length > 0
-    );
+  let poolParticipantes = participantesManuales.map((participante) => ({
+    ...participante,
+    fuente_id: null,
+    fuente_url: "Lista manual"
+  }));
 
-    if (!fuentesValidas.length && !participantesManuales.length) {
-      return res.status(400).json({
-        success: false,
-        error: "No hay participantes para realizar el sorteo."
-      });
-    }
-
-    let poolParticipantes = participantesManuales.map((participante) => ({
-      ...participante,
-      fuente_id: null,
-      fuente_url: "Lista manual"
+  if (fuentesValidas.length && sorteo.modo_participacion === "ganadora") {
+    const ganadoraId = calcularGanadora(fuentesValidas, sorteo.criterio_comparacion);
+    const ganadora = fuentesValidas.find((f) => f.id === ganadoraId) || fuentesValidas[0];
+    poolParticipantes = ganadora.participantes.map((p) => ({
+      ...p,
+      fuente_id: ganadora.id,
+      fuente_url: ganadora.url
     }));
-
-    if (fuentesValidas.length && sorteo.modo_participacion === "ganadora") {
-      const ganadoraId = calcularGanadora(fuentesValidas, sorteo.criterio_comparacion);
-      const ganadora = fuentesValidas.find((f) => f.id === ganadoraId) || fuentesValidas[0];
-      poolParticipantes = ganadora.participantes.map((p) => ({
-        ...p,
-        fuente_id: ganadora.id,
-        fuente_url: ganadora.url
-      }));
-    } else {
-      for (const fuente of fuentesValidas) {
-        for (const participante of fuente.participantes) {
-          poolParticipantes.push({ ...participante, fuente_id: fuente.id, fuente_url: fuente.url });
-        }
+  } else {
+    for (const fuente of fuentesValidas) {
+      for (const participante of fuente.participantes) {
+        poolParticipantes.push({ ...participante, fuente_id: fuente.id, fuente_url: fuente.url });
       }
     }
+  }
 
-    if (sorteo.incluir_participaciones && !sorteo.lista_cerrada) {
-      const { rows: web } = await pool.query(
-        `SELECT username, nombre, correo FROM sorteos_express_participaciones WHERE sorteo_express_id = $1`,
-        [id]
-      );
-      for (const p of web) {
-        poolParticipantes.push({
-          username: p.username,
-          nombre: p.nombre || p.username,
-          texto: `Registro web${p.correo ? ` · ${p.correo}` : ""}`,
-          likes: 0,
-          fecha: null,
-          avatar: null,
-          fuente_id: null,
-          fuente_url: "Registro web"
-        });
-      }
-    }
-
-    poolParticipantes = dedupeParticipants(poolParticipantes);
-
-    if (poolParticipantes.length < sorteo.cantidad_ganadores) {
-      return res.status(400).json({
-        success: false,
-        error: `Solo hay ${poolParticipantes.length} participantes y necesitas ${sorteo.cantidad_ganadores} ganadores.`
+  if (sorteo.incluir_participaciones && !sorteo.lista_cerrada) {
+    const { rows: web } = await pool.query(
+      `SELECT username, nombre, correo FROM sorteos_express_participaciones WHERE sorteo_express_id = $1`,
+      [id]
+    );
+    for (const p of web) {
+      poolParticipantes.push({
+        username: p.username,
+        nombre: p.nombre || p.username,
+        texto: `Registro web${p.correo ? ` · ${p.correo}` : ""}`,
+        likes: 0,
+        fecha: null,
+        avatar: null,
+        fuente_id: null,
+        fuente_url: "Registro web"
       });
     }
+  }
 
-    const semilla = String(seed || crypto.randomBytes(12).toString("hex")).toUpperCase();
-    const ordenados = poolParticipantes
-      .map((p) => ({ participante: p, hash: hashSeed(semilla, p.username) }))
-      .sort((a, b) => a.hash.localeCompare(b.hash))
-      .map((x) => x.participante);
+  poolParticipantes = dedupeParticipants(poolParticipantes);
 
-    const seleccionados = ordenados.slice(0, sorteo.cantidad_ganadores);
-    const premios = normalizarPremios(sorteo.premios, sorteo.cantidad_ganadores);
-    const ganadores = [];
+  if (poolParticipantes.length < sorteo.cantidad_ganadores) {
+    return { error: `Solo hay ${poolParticipantes.length} participantes y necesitas ${sorteo.cantidad_ganadores} ganadores.` };
+  }
 
-    let indice = 0;
-    for (const premio of premios) {
-      for (let i = 0; i < premio.cantidad && indice < seleccionados.length; i += 1) {
-        const p = seleccionados[indice];
-        ganadores.push({
-          posicion: indice + 1,
-          premio: premio.titulo,
-          username: p.username,
-          nombre: p.nombre || p.username,
-          comentario: p.texto || "",
-          avatar: p.avatar || null,
-          fuente_id: p.fuente_id || null,
-          fuente_url: p.fuente_url || null,
-          hash: hashSeed(semilla, p.username).slice(0, 16)
-        });
-        indice += 1;
-      }
-    }
+  const semilla = String(seed || crypto.randomBytes(12).toString("hex")).toUpperCase();
+  const ordenados = poolParticipantes
+    .map((p) => ({ participante: p, hash: hashSeed(semilla, p.username) }))
+    .sort((a, b) => a.hash.localeCompare(b.hash))
+    .map((x) => x.participante);
 
-    while (ganadores.length < sorteo.cantidad_ganadores) {
-      const p = seleccionados[ganadores.length];
+  const seleccionados = ordenados.slice(0, sorteo.cantidad_ganadores);
+  const premios = normalizarPremios(sorteo.premios, sorteo.cantidad_ganadores);
+  const ganadores = [];
+
+  let indice = 0;
+  for (const premio of premios) {
+    for (let i = 0; i < premio.cantidad && indice < seleccionados.length; i += 1) {
+      const p = seleccionados[indice];
       ganadores.push({
-        posicion: ganadores.length + 1,
-        premio: "Premio principal",
+        posicion: indice + 1,
+        premio: premio.titulo,
         username: p.username,
         nombre: p.nombre || p.username,
         comentario: p.texto || "",
@@ -1401,18 +1380,85 @@ export const obtenerGanadores = async (req, res) => {
         fuente_url: p.fuente_url || null,
         hash: hashSeed(semilla, p.username).slice(0, 16)
       });
+      indice += 1;
     }
+  }
 
-    await pool.query(
-      `UPDATE sorteos_express
-          SET ganadores = $2::jsonb, seed = $3, estado = 'finalizado', updated_at = NOW()
-        WHERE id = $1`,
-      [id, JSON.stringify(ganadores), semilla]
-    );
+  while (ganadores.length < sorteo.cantidad_ganadores) {
+    const p = seleccionados[ganadores.length];
+    ganadores.push({
+      posicion: ganadores.length + 1,
+      premio: "Premio principal",
+      username: p.username,
+      nombre: p.nombre || p.username,
+      comentario: p.texto || "",
+      avatar: p.avatar || null,
+      fuente_id: p.fuente_id || null,
+      fuente_url: p.fuente_url || null,
+      hash: hashSeed(semilla, p.username).slice(0, 16)
+    });
+  }
+
+  await pool.query(
+    `UPDATE sorteos_express
+        SET ganadores = $2::jsonb, seed = $3, estado = 'finalizado', updated_at = NOW()
+      WHERE id = $1`,
+    [id, JSON.stringify(ganadores), semilla]
+  );
+
+  return { ganadores, seed: semilla, poolParticipantes, fuentesValidas, sorteo };
+};
+
+export const procesarSorteosVencidos = async () => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT id FROM sorteos_express
+       WHERE programado_para IS NOT NULL
+         AND programado_para <= NOW()
+         AND (ganadores IS NULL OR ganadores = '[]'::jsonb OR jsonb_array_length(ganadores) = 0)
+         AND estado != 'finalizado'
+    `);
+
+    for (const r of rows) {
+      try {
+        await sortearGanadoresInterno(r.id);
+      } catch (e) {
+        console.error(`Error sorteando ganadores automáticos para sorteo ${r.id}:`, e);
+      }
+    }
+  } catch (err) {
+    console.error("Error en procesarSorteosVencidos:", err);
+  }
+};
+
+export const obtenerGanadores = async (req, res) => {
+  const { id } = req.params;
+  const { seed, forzar = false } = req.body || {};
+
+  try {
+    await ensureSorteosExpressSchema();
+    await activarSorteosProgramados();
+    await procesarSorteosVencidos();
+
+    const resultado = await sortearGanadoresInterno(id, { seed, forzar });
+    if (resultado.error) {
+      return res.status(400).json({ success: false, error: resultado.error });
+    }
 
     res.json({
       success: true,
       message: "Ganadores elegidos correctamente.",
+      seed: resultado.seed,
+      participantes_totales: resultado.poolParticipantes?.length || 0,
+      fuente_ganadora_id: calcularGanadora(resultado.fuentesValidas, resultado.sorteo?.criterio_comparacion),
+      ganadores: resultado.ganadores,
+      sorteo: await obtenerSorteoDetalle(id, { withParticipantes: false })
+    });
+  } catch (error) {
+    console.error("Error eligiendo ganadores express:", error);
+    res.status(500).json({ success: false, error: "Error al elegir los ganadores." });
+  }
+};
       seed: semilla,
       participantes_totales: poolParticipantes.length,
       fuente_ganadora_id: calcularGanadora(fuentesValidas, sorteo.criterio_comparacion),
